@@ -41,6 +41,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .sidebar-promo > span { color: #9ba8bd; font-size: 10px; }
 .sidebar-promo button { border: 0; padding: 5px 0 0; display: flex; align-items: center; gap: 5px; color: #9ae4c1; background: transparent; font-size: 10px; font-weight: 600; text-align: left; }
 .settings-link { margin: 4px 0 10px; }
+.logout-link { margin: 0 0 8px; }
 .profile { display: flex; align-items: center; gap: 9px; min-height: 51px; padding: 9px 5px 3px; border-top: 1px solid #ffffff16; }
 .profile-button { width: 100%; border-right: 0; border-bottom: 0; border-left: 0; color: inherit; background: transparent; text-align: left; }
 .profile-button:hover { color: #fff; background: #ffffff0a; }
@@ -366,6 +367,13 @@ h1, h2, h3, p { margin-top: 0; }
 .onboarding-card-heading p { margin: 0; color: var(--muted); font-size: 9px; }
 .onboarding-card .modal-form { padding: 19px 0 0; }
 .onboarding-card .modal-form .modal-actions { margin-top: 6px; }
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 20px; padding: 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); }
+.auth-tabs button { min-height: 32px; border: 0; border-radius: 5px; color: var(--muted); background: transparent; font-size: 10px; font-weight: 600; }
+.auth-tabs button.selected { color: var(--text); background: var(--surface); box-shadow: 0 1px 3px #1a2a4613; }
+.onboarding-card .auth-form { padding-top: 14px; }
+.auth-pin-help, .legacy-account-note { margin: -5px 0 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.legacy-account-note { padding: 8px 9px; border-radius: 6px; color: #64734b; background: #f4f8e9; }
+.auth-submit { width: 100%; }
 .onboarding-privacy { display: flex; align-items: flex-start; gap: 7px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 8px; line-height: 1.5; }
 .onboarding-privacy svg { flex: 0 0 auto; color: #28a977; }
 .onboarding-footer { width: min(100%, 990px); align-self: center; padding-top: 11px; border-top: 1px solid var(--line); }

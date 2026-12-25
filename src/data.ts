@@ -5,6 +5,120 @@ const LEGACY_FINANCE_KEY = "paisa-finance-data";
 const PROFILE_KEY = "finora-profile";
 const SETTINGS_KEY = "finora-settings";
 const READ_NOTIFICATIONS_KEY = "finora-read-notifications";
+const ACCOUNTS_KEY = "finora-local-accounts";
+const ACTIVE_ACCOUNT_KEY = "finora-active-account";
+
+type LocalAccount = {
+  email: string;
+  pinSalt: string;
+  pinHash: string;
+};
+
+function accountStorageKey(key: string, email = loadActiveAccount()) {
+  return email ? `${key}:${encodeURIComponent(email)}` : key;
+}
+
+function bytesToHex(bytes: Uint8Array) {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function derivePinHash(pin: string, salt: Uint8Array) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 150_000 }, key, 256);
+  return bytesToHex(new Uint8Array(bits));
+}
+
+function loadLocalAccounts(): LocalAccount[] {
+  try {
+    const stored = localStorage.getItem(ACCOUNTS_KEY);
+    const parsed: unknown = stored ? JSON.parse(stored) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is LocalAccount =>
+      item && typeof item === "object"
+      && typeof item.email === "string"
+      && typeof item.pinSalt === "string"
+      && typeof item.pinHash === "string");
+  } catch {
+    return [];
+  }
+}
+
+export function loadActiveAccount() {
+  return localStorage.getItem(ACTIVE_ACCOUNT_KEY);
+}
+
+export function findLocalAccount(email: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+  return loadLocalAccounts().some((account) => account.email === normalizedEmail);
+}
+
+export async function registerLocalAccount(email: string, pin: string, profile: UserProfile, useLegacyData = false) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const accounts = loadLocalAccounts();
+  if (accounts.some((account) => account.email === normalizedEmail)) {
+    throw new Error("An account already exists for this email. Choose Existing user to log in.");
+  }
+
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const account: LocalAccount = {
+    email: normalizedEmail,
+    pinSalt: bytesToHex(salt),
+    pinHash: await derivePinHash(pin, salt),
+  };
+  const scopedKey = (key: string) => accountStorageKey(key, normalizedEmail);
+  if (useLegacyData) {
+    for (const key of [FINANCE_KEY, LEGACY_FINANCE_KEY, PROFILE_KEY, SETTINGS_KEY, READ_NOTIFICATIONS_KEY]) {
+      const value = localStorage.getItem(key);
+      if (value !== null) localStorage.setItem(scopedKey(key), value);
+    }
+  } else {
+    localStorage.setItem(scopedKey(FINANCE_KEY), JSON.stringify(initialData));
+    localStorage.setItem(scopedKey(SETTINGS_KEY), JSON.stringify(defaultSettings));
+    localStorage.setItem(scopedKey(READ_NOTIFICATIONS_KEY), JSON.stringify([]));
+  }
+  if (!localStorage.getItem(scopedKey(PROFILE_KEY))) {
+    localStorage.setItem(scopedKey(PROFILE_KEY), JSON.stringify(profile));
+  }
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify([...accounts, account]));
+  localStorage.setItem(ACTIVE_ACCOUNT_KEY, normalizedEmail);
+}
+
+export async function authenticateLocalAccount(email: string, pin: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const account = loadLocalAccounts().find((item) => item.email === normalizedEmail);
+  if (!account) return false;
+  const salt = new Uint8Array(account.pinSalt.match(/.{2}/g)?.map((byte) => Number.parseInt(byte, 16)) ?? []);
+  if (salt.length !== 16) return false;
+  const candidate = await derivePinHash(pin, salt);
+  if (candidate !== account.pinHash) return false;
+  localStorage.setItem(ACTIVE_ACCOUNT_KEY, normalizedEmail);
+  return true;
+}
+
+export function logoutLocalAccount() {
+  localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
+}
+
+export function loadLegacyProfile(email?: string) {
+  try {
+    const saved = localStorage.getItem(PROFILE_KEY);
+    if (!saved) return null;
+    const parsed: unknown = JSON.parse(saved);
+    if (!parsed || typeof parsed !== "object") return null;
+    const profile = parsed as Partial<UserProfile>;
+    if (typeof profile.fullName !== "string" || typeof profile.email !== "string") return null;
+    if (loadActiveAccount() || findLocalAccount(profile.email)) return null;
+    if (email && profile.email.trim().toLowerCase() !== email.trim().toLowerCase()) return null;
+    return {
+      fullName: profile.fullName,
+      email: profile.email,
+      phone: typeof profile.phone === "string" ? profile.phone : "",
+      ...(typeof profile.photoDataUrl === "string" ? { photoDataUrl: profile.photoDataUrl } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
 
 export const defaultSettings: UserSettings = {
   theme: "light",
@@ -67,7 +181,7 @@ export const categories = {
 
 export function loadData(): FinanceData {
   try {
-    const saved = localStorage.getItem(FINANCE_KEY) || localStorage.getItem(LEGACY_FINANCE_KEY);
+    const saved = localStorage.getItem(accountStorageKey(FINANCE_KEY)) || localStorage.getItem(accountStorageKey(LEGACY_FINANCE_KEY));
     if (!saved) return initialData;
     const parsed: unknown = JSON.parse(saved);
     if (!parsed || typeof parsed !== "object") return initialData;
@@ -79,11 +193,11 @@ export function loadData(): FinanceData {
 
 export function restoreLocalBackup(contents: BackupContents) {
   const updates: [string, string | null][] = [
-    [FINANCE_KEY, JSON.stringify(contents.financeData)],
-    [PROFILE_KEY, contents.profile ? JSON.stringify(contents.profile) : null],
-    [SETTINGS_KEY, JSON.stringify(contents.settings)],
-    [READ_NOTIFICATIONS_KEY, JSON.stringify(contents.readNotificationIds)],
-    [LEGACY_FINANCE_KEY, null],
+    [accountStorageKey(FINANCE_KEY), JSON.stringify(contents.financeData)],
+    [accountStorageKey(PROFILE_KEY), contents.profile ? JSON.stringify(contents.profile) : null],
+    [accountStorageKey(SETTINGS_KEY), JSON.stringify(contents.settings)],
+    [accountStorageKey(READ_NOTIFICATIONS_KEY), JSON.stringify(contents.readNotificationIds)],
+    [accountStorageKey(LEGACY_FINANCE_KEY), null],
   ];
   const previous = updates.map(([key]) => [key, localStorage.getItem(key)] as const);
 
@@ -109,13 +223,13 @@ export function restoreLocalBackup(contents: BackupContents) {
 }
 
 export function saveData(data: FinanceData) {
-  localStorage.setItem(FINANCE_KEY, JSON.stringify(data));
-  localStorage.removeItem(LEGACY_FINANCE_KEY);
+  localStorage.setItem(accountStorageKey(FINANCE_KEY), JSON.stringify(data));
+  localStorage.removeItem(accountStorageKey(LEGACY_FINANCE_KEY));
 }
 
 export function loadProfile(): UserProfile | null {
   try {
-    const saved = localStorage.getItem(PROFILE_KEY);
+    const saved = localStorage.getItem(accountStorageKey(PROFILE_KEY));
     if (!saved) return null;
     const parsed: unknown = JSON.parse(saved);
     if (!parsed || typeof parsed !== "object") return null;
@@ -136,12 +250,12 @@ export function loadProfile(): UserProfile | null {
 }
 
 export function saveProfile(profile: UserProfile) {
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  localStorage.setItem(accountStorageKey(PROFILE_KEY), JSON.stringify(profile));
 }
 
 export function loadSettings(): UserSettings {
   try {
-    const saved = localStorage.getItem(SETTINGS_KEY);
+    const saved = localStorage.getItem(accountStorageKey(SETTINGS_KEY));
     if (!saved) return defaultSettings;
     const parsed: unknown = JSON.parse(saved);
     if (!parsed || typeof parsed !== "object") return defaultSettings;
@@ -157,12 +271,12 @@ export function loadSettings(): UserSettings {
 }
 
 export function saveSettings(settings: UserSettings) {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  localStorage.setItem(accountStorageKey(SETTINGS_KEY), JSON.stringify(settings));
 }
 
 export function loadReadNotifications(): string[] {
   try {
-    const saved = localStorage.getItem(READ_NOTIFICATIONS_KEY);
+    const saved = localStorage.getItem(accountStorageKey(READ_NOTIFICATIONS_KEY));
     const parsed: unknown = saved ? JSON.parse(saved) : [];
     return Array.isArray(parsed) && parsed.every((id) => typeof id === "string") ? parsed : [];
   } catch {
@@ -171,7 +285,7 @@ export function loadReadNotifications(): string[] {
 }
 
 export function saveReadNotifications(ids: string[]) {
-  localStorage.setItem(READ_NOTIFICATIONS_KEY, JSON.stringify(ids));
+  localStorage.setItem(accountStorageKey(READ_NOTIFICATIONS_KEY), JSON.stringify(ids));
 }
 
 export function formatMoney(amount: number, compact = false) {

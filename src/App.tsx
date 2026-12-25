@@ -2,15 +2,16 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, Bell, BellRing, BriefcaseBusiness, Camera,
   CalendarDays, Check, ChevronLeft, ChevronRight, CreditCard, Download, Ellipsis, FileText, Filter,
-  Goal, HandCoins, House, LayoutDashboard, Menu, Moon, Pencil, Plus, Search, Settings, Upload,
+  Goal, HandCoins, House, LayoutDashboard, LogOut, Menu, Moon, Pencil, Plus, Search, Settings, Upload,
   ShieldCheck, Sparkles, Sun, Target, Trash2, TrendingUp, UserRound, Wallet, X, Zap,
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import {
-  categories, defaultSettings, formatDate, formatMoney, initialData, loadData, loadProfile,
-  loadReadNotifications, loadSettings, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings,
+  authenticateLocalAccount, categories, defaultSettings, findLocalAccount, formatDate, formatMoney, initialData,
+  loadActiveAccount, loadData, loadLegacyProfile, loadProfile, loadReadNotifications, loadSettings,
+  logoutLocalAccount, registerLocalAccount, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings,
 } from "./data";
 import { decryptBackup, encryptBackup } from "./backup";
 import type { BackupContents, Bill, Budget, FinanceData, FinanceNotification, Goal as SavingsGoal, Transaction, UserProfile, UserSettings } from "./types";
@@ -53,6 +54,7 @@ function BrandLogo() {
 }
 
 function App() {
+  const [authenticatedEmail, setAuthenticatedEmail] = useState<string | null>(loadActiveAccount);
   const [data, setData] = useState<FinanceData>(loadData);
   const [profile, setProfile] = useState<UserProfile | null>(loadProfile);
   const [settings, setSettings] = useState<UserSettings>(loadSettings);
@@ -121,6 +123,10 @@ function App() {
       setFormError("Enter a valid email address.");
       return;
     }
+    if (authenticatedEmail && nextProfile.email.trim().toLowerCase() !== authenticatedEmail) {
+      setFormError("The email address connected to this local account cannot be changed.");
+      return;
+    }
     try {
       const cleanProfile = { ...nextProfile, fullName: nextProfile.fullName.trim(), email: nextProfile.email.trim(), phone: nextProfile.phone.trim() };
       saveProfile(cleanProfile);
@@ -131,6 +137,62 @@ function App() {
     } catch {
       setFormError("Could not save your profile in this browser. Check available storage and try again.");
     }
+  };
+  const loadAccountWorkspace = () => {
+    setAuthenticatedEmail(loadActiveAccount());
+    setData(loadData());
+    setProfile(loadProfile());
+    setSettings(loadSettings());
+    setReadNotificationIds(loadReadNotifications());
+    setSection("Overview");
+    setFormError("");
+    setModal(null);
+  };
+  const handleAuth = async (mode: "new" | "existing", email: string, pin: string, fullName: string, confirmPin: string) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    try {
+      if (mode === "new") {
+        if (!fullName.trim()) {
+          setFormError("Enter your name to create an account.");
+          return;
+        }
+        if (pin !== confirmPin) {
+          setFormError("The PINs do not match.");
+          return;
+        }
+        await registerLocalAccount(normalizedEmail, pin, { fullName: fullName.trim(), email: normalizedEmail, phone: "" });
+      } else if (findLocalAccount(normalizedEmail)) {
+        if (!await authenticateLocalAccount(normalizedEmail, pin)) {
+          setFormError("That email and PIN combination was not found.");
+          return;
+        }
+      } else {
+        const legacyProfile = loadLegacyProfile(normalizedEmail);
+        if (!legacyProfile) {
+          setFormError("No account was found for this email. Choose New user to create one.");
+          return;
+        }
+        if (pin !== confirmPin) {
+          setFormError("The PINs do not match.");
+          return;
+        }
+        await registerLocalAccount(normalizedEmail, pin, legacyProfile, true);
+      }
+      loadAccountWorkspace();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not open this local account.");
+    }
+  };
+  const handleLogout = () => {
+    logoutLocalAccount();
+    setAuthenticatedEmail(null);
+    setData(initialData);
+    setProfile(null);
+    setSettings(defaultSettings);
+    setReadNotificationIds([]);
+    setSection("Overview");
+    setFormError("");
+    setNotice("");
   };
   const handleSettingsSave = (nextSettings: UserSettings) => {
     try {
@@ -469,7 +531,7 @@ function App() {
     URL.revokeObjectURL(link.href);
   };
 
-  if (!profile) return <Onboarding onCreate={handleProfileSave} error={formError} dark={dark} />;
+  if (!authenticatedEmail || !profile) return <AuthScreen onContinue={handleAuth} error={formError} dark={dark} />;
 
   return (
     <div className={`app-shell ${dark ? "dark" : ""}`}>
@@ -492,6 +554,7 @@ function App() {
             <button onClick={() => changeSection("Reports")}>View insights <ArrowUpRight size={13} /></button>
           </div>
           <button className="nav-item settings-link" onClick={() => openModal("settings")}><Settings size={18} /><span>Settings</span></button>
+          <button className="nav-item logout-link" onClick={handleLogout}><LogOut size={18} /><span>Log out</span></button>
           <button className="profile profile-button" onClick={() => openModal("profile")} aria-label="View profile">
             <div className="avatar"><ProfileAvatarContents profile={profile} /></div><div className="profile-text"><strong>{profile.fullName}</strong><span>{profile.email}</span></div><Pencil size={15} />
           </button>
@@ -782,7 +845,7 @@ function ProfileForm({ profile, onSave, onCancel, error, showPhoto = true }: { p
     </div>}
     {showPhoto && photoError && <p className="photo-error" role="alert">{photoError}</p>}
     <label className="form-label">Full name<input name="fullName" autoComplete="name" required maxLength={80} defaultValue={profile.fullName} placeholder="Your name" autoFocus /></label>
-    <label className="form-label">Email address<input name="email" autoComplete="email" required type="email" maxLength={254} defaultValue={profile.email} placeholder="you@example.com" /></label>
+    <label className="form-label">Email address<input name="email" autoComplete="email" required type="email" maxLength={254} defaultValue={profile.email} readOnly={Boolean(onCancel)} placeholder="you@example.com" /></label>
     <label className="form-label">Phone number <span className="optional">(optional)</span><input name="phone" autoComplete="tel" type="tel" maxLength={30} defaultValue={profile.phone} placeholder="+91 98765 43210" /></label>
     <FormError>{error}</FormError>
     <div className="modal-actions">{onCancel && <button className="button button-outline" type="button" onClick={onCancel}>Cancel</button>}<button className="button button-primary" type="submit">{onCancel ? "Save profile" : "Create my profile"}</button></div>
@@ -894,8 +957,57 @@ function ConfirmDialog({ confirmation, onCancel, onConfirm }: { confirmation: Co
   return <ModalDialog title={confirmation.title} onClose={onCancel} className="confirmation-modal"><div className="confirm-content"><div className="confirm-icon"><Icon size={20} /></div><p>{confirmation.message}</p><div className="modal-actions"><button className="button button-outline" onClick={onCancel}>Cancel</button><button className="button button-danger" onClick={onConfirm}>{confirmation.confirmLabel}</button></div></div></ModalDialog>;
 }
 
-function Onboarding({ onCreate, error, dark }: { onCreate: (profile: UserProfile) => void; error: string; dark: boolean }) {
-  return <main className={`onboarding-shell ${dark ? "dark" : ""}`}><div className="onboarding-brand"><BrandLogo /><span>Personal finance, made clearer.</span></div><section className="onboarding-layout"><div className="onboarding-copy"><div className="eyebrow">WELCOME TO FINORA</div><h1>A calmer way to stay on top of your money.</h1><p>Create your local profile to personalize your workspace and start tracking with clarity.</p><div className="onboarding-points"><span><Check size={16} /> Your finances stay in this browser</span><span><Check size={16} /> No bank passwords, PINs, or CVVs</span><span><Check size={16} /> Start with sample data, remove it any time</span></div></div><div className="panel onboarding-card"><div className="onboarding-card-heading"><div className="onboarding-icon"><UserRound size={20} /></div><div><h2>Create your profile</h2><p>We’ll use this to personalize your home page.</p></div></div><ProfileForm profile={{ fullName: "", email: "", phone: "" }} onSave={onCreate} error={error} showPhoto={false} /><div className="onboarding-privacy"><ShieldCheck size={15} /><span>This demo stores your profile on this device only. It does not create an online account.</span></div></div></section><footer className="onboarding-footer">Finora · Personal finance workspace</footer></main>;
+function AuthScreen({ onContinue, error, dark }: {
+  onContinue: (mode: "new" | "existing", email: string, pin: string, fullName: string, confirmPin: string) => void;
+  error: string;
+  dark: boolean;
+}) {
+  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [email, setEmail] = useState("");
+  const legacyProfile = mode === "existing" ? loadLegacyProfile(email) : null;
+  return <main className={`onboarding-shell ${dark ? "dark" : ""}`}>
+    <div className="onboarding-brand"><BrandLogo /><span>Personal finance, made clearer.</span></div>
+    <section className="onboarding-layout">
+      <div className="onboarding-copy">
+        <div className="eyebrow">WELCOME TO FINORA</div>
+        <h1>A calmer way to stay on top of your money.</h1>
+        <p>Use your email and a 4-digit PIN to open your personal finance workspace.</p>
+        <div className="onboarding-points">
+          <span><Check size={16} /> Your data stays in this browser</span>
+          <span><Check size={16} /> Each email has its own saved workspace</span>
+          <span><Check size={16} /> Log out and return with the same email and PIN</span>
+        </div>
+      </div>
+      <div className="panel onboarding-card">
+        <div className="onboarding-card-heading">
+          <div className="onboarding-icon"><UserRound size={20} /></div>
+          <div><h2>{mode === "new" ? "Create your account" : "Welcome back"}</h2><p>{mode === "new" ? "Start tracking with your own workspace." : "Log in to continue to your saved data."}</p></div>
+        </div>
+        <div className="auth-tabs" role="tablist" aria-label="Account type">
+          <button type="button" role="tab" aria-selected={mode === "new"} className={mode === "new" ? "selected" : ""} onClick={() => setMode("new")}>New user</button>
+          <button type="button" role="tab" aria-selected={mode === "existing"} className={mode === "existing" ? "selected" : ""} onClick={() => setMode("existing")}>Existing user</button>
+        </div>
+        <form className="modal-form auth-form" onSubmit={(event) => {
+          event.preventDefault();
+          const values = new FormData(event.currentTarget);
+          const pin = String(values.get("pin") ?? "");
+          const confirmPin = String(values.get("confirmPin") ?? "");
+          onContinue(mode, email, pin, String(values.get("fullName") ?? ""), confirmPin);
+        }}>
+          {mode === "new" && <label className="form-label">Full name<input name="fullName" autoComplete="name" required maxLength={80} placeholder="Your name" autoFocus /></label>}
+          <label className="form-label">Email address<input name="email" autoComplete="email" required type="email" maxLength={254} value={email} onChange={(event) => setEmail(event.currentTarget.value)} placeholder="you@example.com" /></label>
+          <label className="form-label">4-digit PIN<input name="pin" autoComplete={mode === "new" || legacyProfile ? "new-password" : "current-password"} required type="password" inputMode="numeric" pattern="[0-9]{4}" minLength={4} maxLength={4} aria-describedby="pin-help" placeholder="••••" /></label>
+          {(mode === "new" || legacyProfile) && <label className="form-label">Confirm 4-digit PIN<input name="confirmPin" required type="password" inputMode="numeric" pattern="[0-9]{4}" minLength={4} maxLength={4} placeholder="••••" /></label>}
+          {legacyProfile && <p className="legacy-account-note">An older profile with saved data was found for this email. Set a PIN to keep using that workspace.</p>}
+          <p id="pin-help" className="auth-pin-help">Use a PIN you don’t use for banking. This local PIN is not an online password.</p>
+          <FormError>{error}</FormError>
+          <div className="modal-actions"><button className="button button-primary auth-submit" type="submit">{mode === "new" ? "Create account" : legacyProfile ? "Set PIN & open workspace" : "Log in"}</button></div>
+        </form>
+        <div className="onboarding-privacy"><ShieldCheck size={15} /><span>Local browser sign-in only. Your PIN verifier and financial data are stored on this device; this is not cloud authentication.</span></div>
+      </div>
+    </section>
+    <footer className="onboarding-footer">Finora · Personal finance workspace</footer>
+  </main>;
 }
 
 export default App;
