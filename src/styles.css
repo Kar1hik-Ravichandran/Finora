@@ -58,6 +58,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .logout-link { margin: 0 0 8px; }
 .profile { display: flex; align-items: center; gap: 9px; min-height: 51px; padding: 9px 5px 3px; border-top: 1px solid var(--sidebar-border); }
 .profile-button { width: 100%; border-right: 0; border-bottom: 0; border-left: 0; color: inherit; background: transparent; text-align: left; }
+.sidebar-bottom .profile-button { margin-bottom: 8px; }
 .profile-button:hover { color: var(--text); background: var(--sidebar-hover); }
 .profile-button > svg { flex: 0 0 auto; color: var(--sidebar-muted); }
 .avatar, .user-avatar { width: 31px; height: 31px; overflow: hidden; display: grid; flex: 0 0 auto; place-items: center; border: 0; border-radius: 50%; color: #365044; background: #bcebd7; font-weight: 700; font-size: 12px; }
@@ -513,14 +514,15 @@ h1, h2, h3, p { margin-top: 0; }
   .mobile-bottom-nav {
     position: fixed;
     z-index: 14;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    height: calc(64px + env(safe-area-inset-bottom));
-    padding: 6px 7px env(safe-area-inset-bottom);
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
+    height: 64px;
+    padding: 6px 7px;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    border-top: 1px solid var(--line);
+    border: 1px solid var(--line);
+    border-radius: 18px;
     background: color-mix(in srgb, var(--surface) 96%, transparent);
     box-shadow: 0 -8px 24px rgba(21, 35, 65, .08);
     backdrop-filter: blur(14px);
