@@ -71,7 +71,28 @@ function App() {
   const [notice, setNotice] = useState("");
   const [formError, setFormError] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const noticeTimeoutRef = useRef<number | null>(null);
   const dark = settings.theme === "dark";
+
+  const dismissNotice = () => {
+    if (noticeTimeoutRef.current !== null) {
+      window.clearTimeout(noticeTimeoutRef.current);
+      noticeTimeoutRef.current = null;
+    }
+    setNotice("");
+  };
+  const showNotice = (message: string) => {
+    if (noticeTimeoutRef.current !== null) window.clearTimeout(noticeTimeoutRef.current);
+    setNotice(message);
+    noticeTimeoutRef.current = window.setTimeout(() => {
+      noticeTimeoutRef.current = null;
+      setNotice("");
+    }, 5000);
+  };
+
+  useEffect(() => () => {
+    if (noticeTimeoutRef.current !== null) window.clearTimeout(noticeTimeoutRef.current);
+  }, []);
 
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
@@ -97,10 +118,9 @@ function App() {
     try {
       saveData(savedData);
       setData(savedData);
-      setNotice(leavingDemo ? `${message}. Sample records cleared.` : message);
-      window.setTimeout(() => setNotice(""), 2600);
+      showNotice(leavingDemo ? `${message}. Sample records cleared.` : message);
     } catch {
-      setNotice("Unable to save changes in this browser");
+      showNotice("Unable to save changes in this browser");
     }
   };
 
@@ -131,7 +151,7 @@ function App() {
       saveProfile(cleanProfile);
       setProfile(cleanProfile);
       setFormError("");
-      setNotice(profile ? "Profile updated" : "Welcome to Finora");
+      showNotice(profile ? "Profile updated" : "Welcome to Finora");
       setModal(null);
     } catch {
       setFormError("Could not save your profile in this browser. Check available storage and try again.");
@@ -191,14 +211,14 @@ function App() {
     setReadNotificationIds([]);
     setSection("Overview");
     setFormError("");
-    setNotice("");
+    dismissNotice();
   };
   const handleSettingsSave = (nextSettings: UserSettings) => {
     try {
       saveSettings(nextSettings);
       setSettings(nextSettings);
       setFormError("");
-      setNotice("Settings saved");
+      showNotice("Settings saved");
       setModal(null);
     } catch {
       setFormError("Could not save your settings in this browser. Check available storage and try again.");
@@ -219,11 +239,9 @@ function App() {
           setReadNotificationIds(contents.readNotificationIds);
           setModal(null);
           setFormError("");
-          setNotice("Backup restored successfully");
-          window.setTimeout(() => setNotice(""), 2600);
+          showNotice("Backup restored successfully");
         } catch (error) {
-          setNotice(error instanceof Error ? error.message : "Could not restore this backup.");
-          window.setTimeout(() => setNotice(""), 4000);
+          showNotice(error instanceof Error ? error.message : "Could not restore this backup.");
         }
       },
     });
@@ -246,11 +264,10 @@ function App() {
       try {
         saveReadNotifications([]);
         setReadNotificationIds([]);
-        setNotice("Financial data cleared");
+        showNotice("Financial data cleared");
       } catch {
-        setNotice("Financial data cleared, but notification history could not be reset");
+        showNotice("Financial data cleared, but notification history could not be reset");
       }
-      window.setTimeout(() => setNotice(""), 3200);
     },
   );
   const markNotificationRead = (id: string) => {
@@ -259,7 +276,7 @@ function App() {
       saveReadNotifications(updated);
       setReadNotificationIds(updated);
     } catch {
-      setNotice("Could not save notification status");
+      showNotice("Could not save notification status");
     }
   };
   const markAllNotificationsRead = () => {
@@ -267,9 +284,9 @@ function App() {
     try {
       saveReadNotifications(updated);
       setReadNotificationIds(updated);
-      setNotice("Notifications marked as read");
+      showNotice("Notifications marked as read");
     } catch {
-      setNotice("Could not save notification status");
+      showNotice("Could not save notification status");
     }
   };
 
@@ -568,9 +585,27 @@ function App() {
         </div>
       </aside>
       {mobileNav && <button className="mobile-backdrop" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
+      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+        {navItems.slice(0, 4).map(({ title, icon: Icon }) => (
+          <button
+            type="button"
+            key={title}
+            className={section === title ? "active" : ""}
+            aria-current={section === title ? "page" : undefined}
+            onClick={() => changeSection(title)}
+          >
+            <Icon size={20} strokeWidth={section === title ? 2.4 : 1.8} />
+            <span>{title === "Bills & subscriptions" ? "Bills" : title}</span>
+          </button>
+        ))}
+        <button type="button" className={section === "Bills & subscriptions" || section === "Reports" ? "active" : ""} onClick={() => setMobileNav(true)}>
+          <Menu size={20} strokeWidth={2} />
+          <span>More</span>
+        </button>
+      </nav>
       <main className="main-area">
         <header className="topbar">
-          <div className="topbar-left"><button className="icon-btn mobile-menu" aria-label="Open menu" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div className="breadcrumb">Workspace <ChevronRight size={14} /> <strong>{section}</strong></div></div>
+          <div className="topbar-left"><button className="icon-btn mobile-menu" aria-label="Open menu" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div className="breadcrumb"><span className="breadcrumb-workspace">Workspace</span><ChevronRight size={14} /><strong>{section}</strong></div></div>
           <div className="topbar-actions">
             <label className="search-box"><Search size={16} /><input ref={searchInputRef} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") changeSection("Transactions"); }} placeholder="Search anything..." aria-label="Search transactions" /><kbd>Ctrl K</kbd></label>
             <button className="icon-btn theme-toggle" aria-label="Toggle color theme" onClick={() => handleSettingsSave({ ...settings, theme: dark ? "light" : "dark" })}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
@@ -596,12 +631,12 @@ function App() {
         {modal === "budget" && <BudgetForm budgets={data.budgets} onSubmit={saveBudget} onCancel={closeModal} error={formError} />}
         {modal === "profile" && profile && <ProfileForm profile={profile} onSave={handleProfileSave} onCancel={closeModal} error={formError} />}
         {modal === "settings" && <SettingsForm settings={settings} onSave={handleSettingsSave} onCancel={closeModal} onClearData={clearFinancialData} onExportBackup={() => setModal("backupExport")} onRestoreBackup={() => setModal("backupRestore")} error={formError} />}
-        {modal === "backupExport" && <BackupForm mode="export" contents={{ financeData: data, profile, settings, readNotificationIds }} onCancel={closeModal} onRestore={handleBackupRestore} onExportComplete={() => { setModal(null); setNotice("Encrypted backup downloaded"); window.setTimeout(() => setNotice(""), 2600); }} />}
+        {modal === "backupExport" && <BackupForm mode="export" contents={{ financeData: data, profile, settings, readNotificationIds }} onCancel={closeModal} onRestore={handleBackupRestore} onExportComplete={() => { setModal(null); showNotice("Encrypted backup downloaded"); }} />}
         {modal === "backupRestore" && <BackupForm mode="restore" contents={{ financeData: data, profile, settings, readNotificationIds }} onCancel={closeModal} onRestore={handleBackupRestore} />}
         {modal === "notifications" && <NotificationsPanel items={notifications} readIds={readNotificationIds} onOpen={activateNotification} onReadAll={markAllNotificationsRead} onSettings={() => openModal("settings")} />}
       </ModalDialog>}
       {confirmation && <ConfirmDialog confirmation={confirmation} onCancel={() => setConfirmation(null)} onConfirm={() => { confirmation.onConfirm(); setConfirmation(null); }} />}
-      {notice && <div className="toast" role="status" aria-live="polite"><Check size={16} />{notice}<button aria-label="Dismiss notification" onClick={() => setNotice("")}><X size={14} /></button></div>}
+      {notice && <div className="toast" role="status" aria-live="polite"><Check size={16} />{notice}<button aria-label="Dismiss notification" onClick={dismissNotice}><X size={14} /></button></div>}
     </div>
   );
 }
@@ -694,14 +729,75 @@ function Transactions({ rows, filterType, setFilterType, addTransaction, editTra
   editTransaction: (item: Transaction) => void; deleteTransaction: (id: string) => void; exportCsv: () => void;
 }) {
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [rows]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [amountOperator, setAmountOperator] = useState<"any" | "greater" | "less">("any");
+  const [amountThreshold, setAmountThreshold] = useState("");
+  const amountValue = Number(amountThreshold);
+  const hasAmountFilter = amountOperator !== "any" && amountThreshold !== "" && Number.isFinite(amountValue);
+  const activeFilterCount = Number(Boolean(dateFrom || dateTo)) + Number(hasAmountFilter);
+  const filteredRows = rows.filter((item) =>
+    (!dateFrom || item.date >= dateFrom)
+    && (!dateTo || item.date <= dateTo)
+    && (!hasAmountFilter || (amountOperator === "greater" ? item.amount > amountValue : item.amount < amountValue)),
+  );
+  useEffect(() => setPage(1), [rows, dateFrom, dateTo, amountOperator, amountThreshold]);
   const pageSize = 10;
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
-  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const pageRows = filteredRows.slice((page - 1) * pageSize, page * pageSize);
+  const clearFilters = () => {
+    setDateFrom("");
+    setDateTo("");
+    setAmountOperator("any");
+    setAmountThreshold("");
+    setFilterType("All");
+  };
   return <>
     <PageHeading eyebrow="YOUR MONEY ACTIVITY" title="Transactions" description="Every rupee, accounted for." action={<><button className="button button-outline" onClick={exportCsv}><Download size={16} /> Export CSV</button><button className="button button-primary" onClick={() => addTransaction()}><Plus size={16} /> Add transaction</button></>} />
-    <div className="panel transactions-panel"><div className="table-toolbar"><div className="filter-chips"><Filter size={15} />{["All", "Income", "Expense"].map((item) => <button key={item} className={filterType === item ? "chip-active" : ""} onClick={() => setFilterType(item)}>{item}</button>)}</div><span className="result-count">{rows.length} transactions</span></div>
-      {rows.length ? <><div className="transactions-table-wrap"><table className="transactions-table"><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th>PAYMENT METHOD</th><th>AMOUNT</th><th /></tr></thead><tbody>{pageRows.map((item, index) => <tr key={item.id}><td><div className="table-name"><div className={`transaction-icon icon-${index % 5}`}>{item.type === "income" ? <ArrowDownLeft size={16} /> : <CreditCard size={15} />}</div><div><strong>{item.name}</strong><span>{item.note || (item.type === "income" ? "Income" : "Expense")}</span></div></div></td><td><span className="category-pill">{item.category}</span></td><td>{formatDate(item.date)}</td><td>{item.method}</td><td className={`table-amount ${item.type === "income" ? "positive" : ""}`}>{item.type === "income" ? "+" : "−"}{formatMoney(item.amount)}</td><td><div className="row-actions"><button title="Edit transaction" aria-label={`Edit ${item.name}`} onClick={() => editTransaction(item)}><Pencil size={15} /></button><button title="Delete transaction" aria-label={`Delete ${item.name}`} onClick={() => deleteTransaction(item.id)}><Trash2 size={15} /></button></div></td></tr>)}</tbody></table></div><div className="pagination"><span>Showing {Math.min((page - 1) * pageSize + 1, rows.length)}–{Math.min(page * pageSize, rows.length)} of {rows.length}</span><div><button aria-label="Previous page" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft size={15} /></button><span>Page {page} of {pageCount}</span><button aria-label="Next page" disabled={page === pageCount} onClick={() => setPage(page + 1)}><ChevronRight size={15} /></button></div></div></> : <EmptyState text="No transactions match your search." />}
+    <div className="panel transactions-panel">
+      <div className="table-toolbar">
+        <div className="filter-chips">
+          <button type="button" className={`filter-trigger ${filtersOpen ? "filter-trigger-open" : ""}`} aria-expanded={filtersOpen} aria-controls="transaction-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+            <Filter size={15} /><span>Filters</span>{activeFilterCount > 0 && <span className="filter-count">{activeFilterCount}</span>}
+          </button>
+          {["All", "Income", "Expense"].map((item) => <button type="button" key={item} className={filterType === item ? "chip-active" : ""} aria-pressed={filterType === item} onClick={() => setFilterType(item)}>{item}</button>)}
+        </div>
+        <span className="result-count">{filteredRows.length} transactions</span>
+      </div>
+      {filtersOpen && <div className="transaction-filter-panel" id="transaction-filters">
+        <div className="transaction-filter-fields">
+          <label className="transaction-filter-field">
+            <span>From date</span>
+            <input type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} />
+          </label>
+          <label className="transaction-filter-field">
+            <span>To date</span>
+            <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} />
+          </label>
+          <label className="transaction-filter-field amount-filter-field">
+            <span>Amount</span>
+            <div className="amount-filter-controls">
+              <select aria-label="Amount comparison" value={amountOperator} onChange={(event) => {
+                const value = event.currentTarget.value;
+                const operator = value === "greater" || value === "less" ? value : "any";
+                setAmountOperator(operator);
+                if (operator === "any") setAmountThreshold("");
+              }}>
+                <option value="any">Any amount</option>
+                <option value="greater">Greater than</option>
+                <option value="less">Less than</option>
+              </select>
+              <input aria-label="Amount threshold in rupees" type="number" min="0" step="0.01" value={amountThreshold} disabled={amountOperator === "any"} placeholder="₹ Amount" onChange={(event) => setAmountThreshold(event.target.value)} />
+            </div>
+          </label>
+        </div>
+        <div className="transaction-filter-actions">
+          <span>Date and amount filters combine.</span>
+          <button type="button" className="plain-link" onClick={clearFilters} disabled={activeFilterCount === 0 && filterType === "All" && amountOperator === "any" && amountThreshold === ""}>Clear filters</button>
+        </div>
+      </div>}
+      {filteredRows.length ? <><div className="transactions-table-wrap"><table className="transactions-table"><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th>PAYMENT METHOD</th><th>AMOUNT</th><th /></tr></thead><tbody>{pageRows.map((item, index) => <tr key={item.id}><td><div className="table-name"><div className={`transaction-icon icon-${index % 5}`}>{item.type === "income" ? <ArrowDownLeft size={16} /> : <CreditCard size={15} />}</div><div><strong>{item.name}</strong><span>{item.note || (item.type === "income" ? "Income" : "Expense")}</span></div></div></td><td><span className="category-pill">{item.category}</span></td><td>{formatDate(item.date)}</td><td>{item.method}</td><td className={`table-amount ${item.type === "income" ? "positive" : ""}`}>{item.type === "income" ? "+" : "−"}{formatMoney(item.amount)}</td><td><div className="row-actions"><button title="Edit transaction" aria-label={`Edit ${item.name}`} onClick={() => editTransaction(item)}><Pencil size={15} /></button><button title="Delete transaction" aria-label={`Delete ${item.name}`} onClick={() => deleteTransaction(item.id)}><Trash2 size={15} /></button></div></td></tr>)}</tbody></table></div><div className="pagination"><span>Showing {Math.min((page - 1) * pageSize + 1, filteredRows.length)}–{Math.min(page * pageSize, filteredRows.length)} of {filteredRows.length}</span><div><button aria-label="Previous page" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft size={15} /></button><span>Page {page} of {pageCount}</span><button aria-label="Next page" disabled={page === pageCount} onClick={() => setPage(page + 1)}><ChevronRight size={15} /></button></div></div></> : <EmptyState text="No transactions match your search." />}
     </div>
   </>;
 }
