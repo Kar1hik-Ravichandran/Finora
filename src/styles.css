@@ -379,12 +379,24 @@ h1, h2, h3, p { margin-top: 0; }
 .setting-toggle small { color: var(--muted); font-size: 8px; }
 .setting-toggle input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 auto; margin: 0; accent-color: #536cd1; }
 .settings-note { margin: 0; color: var(--muted); font-size: 8px; line-height: 1.55; }
+.settings-backup-zone { margin-top: 16px; padding-top: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); }
+.settings-backup-zone > div:first-child { min-width: 0; }
+.settings-backup-zone strong { color: var(--text); font-size: 9px; }
+.settings-backup-zone p { margin: 4px 0 0; color: var(--muted); font-size: 8px; line-height: 1.5; }
+.settings-backup-actions { display: flex; flex: 0 0 auto; gap: 7px; }
+.settings-backup-actions .button { min-height: 31px; padding: 0 9px; font-size: 9px; }
+.backup-scope-note { margin-top: 7px; }
 .settings-danger-zone { margin-top: 16px; padding-top: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); }
 .settings-danger-zone > div { min-width: 0; }
 .settings-danger-zone strong { color: var(--text); font-size: 9px; }
 .settings-danger-zone p { margin: 4px 0 0; color: var(--muted); font-size: 8px; line-height: 1.5; }
 .button-danger-outline { flex: 0 0 auto; border-color: #f0cdd0; color: #b7424e; background: #fff8f8; }
 .button-danger-outline:hover { border-color: #e9aeb3; background: #fff0f1; }
+.backup-modal { width: min(100%, 500px); }
+.backup-intro { margin: 0 0 15px; color: var(--muted); font-size: 10px; line-height: 1.6; }
+.backup-form .form-label input[type="file"] { height: auto; min-height: 38px; padding: 6px; font-size: 9px; }
+.backup-file-name { margin: -7px 0 12px; color: var(--muted); font-size: 9px; overflow-wrap: anywhere; }
+.backup-form .modal-actions { margin-top: 17px; }
 
 .notifications-panel { padding: 0 17px 15px; }
 .notifications-toolbar { min-height: 44px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 9px; }

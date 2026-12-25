@@ -54,6 +54,13 @@ export type UserSettings = {
   budgetAlerts: boolean;
 };
 
+export type BackupContents = {
+  financeData: FinanceData;
+  profile: UserProfile | null;
+  settings: UserSettings;
+  readNotificationIds: string[];
+};
+
 export type FinanceNotification = {
   id: string;
   title: string;

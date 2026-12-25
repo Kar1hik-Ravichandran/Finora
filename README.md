@@ -17,6 +17,10 @@ This repository currently runs in **local demo mode**. There is no sign-in, Supa
 
 The migration in `supabase/migrations` is a PostgreSQL/Supabase starting point with per-user RLS policies and audit records. It is not applied or connected to this UI. Before using real financial data, configure and test Supabase Auth, storage policies, server-side API validation, database backups, and a production client integration. Keep privileged keys on the server; never store bank passwords, UPI PINs, OTPs, or CVVs.
 
+## Encrypted backups
+
+Open **Settings → Backup & restore** to download or restore a full backup of finance records, profile and photo, preferences, and notification state. Backups are encrypted in the browser with AES-GCM using a passphrase-derived key; the passphrase is never stored, and restoring replaces local data only after confirmation. Keep both the backup file and its passphrase safe—Finora cannot recover a forgotten passphrase.
+
 ## Checks
 
 ```powershell

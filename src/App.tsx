@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, Bell, BellRing, BriefcaseBusiness, Camera,
   CalendarDays, Check, ChevronLeft, ChevronRight, CreditCard, Download, Ellipsis, FileText, Filter,
-  Goal, HandCoins, House, LayoutDashboard, Menu, Moon, Pencil, Plus, Search, Settings,
+  Goal, HandCoins, House, LayoutDashboard, Menu, Moon, Pencil, Plus, Search, Settings, Upload,
   ShieldCheck, Sparkles, Sun, Target, Trash2, TrendingUp, UserRound, Wallet, X, Zap,
 } from "lucide-react";
 import {
@@ -10,18 +10,20 @@ import {
 } from "recharts";
 import {
   categories, defaultSettings, formatDate, formatMoney, initialData, loadData, loadProfile,
-  loadReadNotifications, loadSettings, saveData, saveProfile, saveReadNotifications, saveSettings,
+  loadReadNotifications, loadSettings, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings,
 } from "./data";
-import type { Bill, Budget, FinanceData, FinanceNotification, Goal as SavingsGoal, Transaction, UserProfile, UserSettings } from "./types";
+import { decryptBackup, encryptBackup } from "./backup";
+import type { BackupContents, Bill, Budget, FinanceData, FinanceNotification, Goal as SavingsGoal, Transaction, UserProfile, UserSettings } from "./types";
 
 type Section = "Overview" | "Transactions" | "Budgets" | "Goals" | "Bills & subscriptions" | "Reports";
-type Modal = "transaction" | "goal" | "bill" | "contribute" | "budget" | "profile" | "settings" | "notifications" | null;
+type Modal = "transaction" | "goal" | "bill" | "contribute" | "budget" | "profile" | "settings" | "notifications" | "backupExport" | "backupRestore" | null;
 type Period = "Week" | "Month" | "Quarter" | "Year";
 type Confirmation = {
   title: string;
   message: string;
   confirmLabel: string;
   onConfirm: () => void;
+  icon?: typeof Trash2;
 };
 
 const navItems: { title: Section; icon: typeof LayoutDashboard }[] = [
@@ -140,6 +142,30 @@ function App() {
     } catch {
       setFormError("Could not save your settings in this browser. Check available storage and try again.");
     }
+  };
+  const handleBackupRestore = (contents: BackupContents) => {
+    setConfirmation({
+      title: "Replace local data with this backup?",
+      message: "This replaces the finance records, profile, preferences, and notification state saved in this browser. You cannot undo this unless you have another backup.",
+      confirmLabel: "Restore backup",
+      icon: ShieldCheck,
+      onConfirm: () => {
+        try {
+          restoreLocalBackup(contents);
+          setData(contents.financeData);
+          setProfile(contents.profile);
+          setSettings(contents.settings);
+          setReadNotificationIds(contents.readNotificationIds);
+          setModal(null);
+          setFormError("");
+          setNotice("Backup restored successfully");
+          window.setTimeout(() => setNotice(""), 2600);
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : "Could not restore this backup.");
+          window.setTimeout(() => setNotice(""), 4000);
+        }
+      },
+    });
   };
   const clearFinancialData = () => askToConfirm(
     "Clear financial data?",
@@ -492,14 +518,16 @@ function App() {
           {section === "Reports" && <Reports categoryData={categoryData} chartData={chartData} period={period} setPeriod={setPeriod} income={income} expenses={expenses} exportCsv={exportCsv} />}
         </div>
       </main>
-      {modal && <ModalDialog title={modal === "transaction" ? editing?.id ? "Edit transaction" : "Add transaction" : modal === "goal" ? goalTarget ? "Edit goal" : "Create a savings goal" : modal === "bill" ? billTarget ? "Edit recurring payment" : "Add a recurring bill" : modal === "contribute" ? `Add to ${goalTarget?.name}` : modal === "budget" ? "Add a category budget" : modal === "profile" ? "Your profile" : modal === "settings" ? "Settings" : "Notifications"} onClose={closeModal} className={modal === "notifications" ? "notification-modal" : ""}>
+      {modal && <ModalDialog title={modal === "transaction" ? editing?.id ? "Edit transaction" : "Add transaction" : modal === "goal" ? goalTarget ? "Edit goal" : "Create a savings goal" : modal === "bill" ? billTarget ? "Edit recurring payment" : "Add a recurring bill" : modal === "contribute" ? `Add to ${goalTarget?.name}` : modal === "budget" ? "Add a category budget" : modal === "profile" ? "Your profile" : modal === "settings" ? "Settings" : modal === "backupExport" ? "Create encrypted backup" : modal === "backupRestore" ? "Restore from backup" : "Notifications"} onClose={closeModal} className={modal === "notifications" ? "notification-modal" : modal === "backupExport" || modal === "backupRestore" ? "backup-modal" : ""}>
         {modal === "transaction" && <TransactionForm editing={editing} onSubmit={saveTransaction} onCancel={closeModal} error={formError} />}
         {modal === "goal" && <GoalForm goal={goalTarget} onSubmit={saveGoal} onCancel={closeModal} error={formError} />}
         {modal === "bill" && <BillForm bill={billTarget} onSubmit={saveBill} onCancel={closeModal} error={formError} />}
         {modal === "contribute" && <ContributionForm onSubmit={contribute} onCancel={closeModal} error={formError} />}
         {modal === "budget" && <BudgetForm budgets={data.budgets} onSubmit={saveBudget} onCancel={closeModal} error={formError} />}
         {modal === "profile" && profile && <ProfileForm profile={profile} onSave={handleProfileSave} onCancel={closeModal} error={formError} />}
-        {modal === "settings" && <SettingsForm settings={settings} onSave={handleSettingsSave} onCancel={closeModal} onClearData={clearFinancialData} error={formError} />}
+        {modal === "settings" && <SettingsForm settings={settings} onSave={handleSettingsSave} onCancel={closeModal} onClearData={clearFinancialData} onExportBackup={() => setModal("backupExport")} onRestoreBackup={() => setModal("backupRestore")} error={formError} />}
+        {modal === "backupExport" && <BackupForm mode="export" contents={{ financeData: data, profile, settings, readNotificationIds }} onCancel={closeModal} onRestore={handleBackupRestore} onExportComplete={() => { setModal(null); setNotice("Encrypted backup downloaded"); window.setTimeout(() => setNotice(""), 2600); }} />}
+        {modal === "backupRestore" && <BackupForm mode="restore" contents={{ financeData: data, profile, settings, readNotificationIds }} onCancel={closeModal} onRestore={handleBackupRestore} />}
         {modal === "notifications" && <NotificationsPanel items={notifications} readIds={readNotificationIds} onOpen={activateNotification} onReadAll={markAllNotificationsRead} onSettings={() => openModal("settings")} />}
       </ModalDialog>}
       {confirmation && <ConfirmDialog confirmation={confirmation} onCancel={() => setConfirmation(null)} onConfirm={() => { confirmation.onConfirm(); setConfirmation(null); }} />}
@@ -765,12 +793,89 @@ function ProfileAvatarContents({ profile }: { profile: UserProfile }) {
   return profile.photoDataUrl ? <img src={profile.photoDataUrl} alt="" /> : profile.fullName.charAt(0).toUpperCase();
 }
 
-function SettingsForm({ settings, onSave, onCancel, onClearData, error }: { settings: UserSettings; onSave: (settings: UserSettings) => void; onCancel: () => void; onClearData: () => void; error: string }) {
+function BackupForm({ mode, contents, onCancel, onRestore, onExportComplete }: {
+  mode: "export" | "restore";
+  contents: BackupContents;
+  onCancel: () => void;
+  onRestore: (contents: BackupContents) => void;
+  onExportComplete?: () => void;
+}) {
+  const [passphrase, setPassphrase] = useState("");
+  const [confirmationPassphrase, setConfirmationPassphrase] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError("");
+    if (passphrase.length < 12) {
+      setError("Use a passphrase with at least 12 characters.");
+      return;
+    }
+    if (mode === "export" && passphrase !== confirmationPassphrase) {
+      setError("The passphrases do not match.");
+      return;
+    }
+    if (mode === "restore" && !file) {
+      setError("Choose a Finora backup file to continue.");
+      return;
+    }
+    if (mode === "restore" && file && file.size > 36 * 1024 * 1024) {
+      setError("This backup file is too large to restore.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      if (mode === "export") {
+        const serialized = await encryptBackup(contents, passphrase);
+        const url = URL.createObjectURL(new Blob([serialized], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `finora-backup-${new Date().toISOString().slice(0, 10)}.finora-backup`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        onExportComplete?.();
+      } else if (file) {
+        const decrypted = await decryptBackup(await file.text(), passphrase);
+        setPassphrase("");
+        onRestore(decrypted);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The backup could not be processed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <form className="modal-form backup-form" onSubmit={submit}>
+    {mode === "export" ? <>
+      <p className="backup-intro">Create a password-protected copy of your finance records, profile and photo, settings, and notification state. The file is encrypted on this device before it is downloaded.</p>
+      <label className="form-label">Backup passphrase<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={passphrase} onChange={(event) => setPassphrase(event.currentTarget.value)} placeholder="At least 12 characters" /></label>
+      <label className="form-label">Confirm passphrase<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={confirmationPassphrase} onChange={(event) => setConfirmationPassphrase(event.currentTarget.value)} placeholder="Enter the same passphrase again" /></label>
+      <p className="settings-note">Keep this passphrase safe. Finora does not store it, and it cannot be recovered if you forget it.</p>
+    </> : <>
+      <p className="backup-intro">Choose a Finora encrypted backup and enter the passphrase used when it was created. Your current browser data will not change unless you confirm the restore.</p>
+      <label className="form-label">Backup file<input type="file" accept=".finora-backup,application/json,.json" required onChange={(event) => { setFile(event.currentTarget.files?.[0] ?? null); setError(""); }} /></label>
+      {file && <p className="backup-file-name">{file.name}</p>}
+      <label className="form-label">Backup passphrase<input type="password" autoComplete="current-password" minLength={12} maxLength={128} required value={passphrase} onChange={(event) => setPassphrase(event.currentTarget.value)} placeholder="Enter your backup passphrase" /></label>
+    </>}
+    <FormError>{error}</FormError>
+    <div className="modal-actions"><button className="button button-outline" type="button" onClick={onCancel} disabled={busy}>Cancel</button><button className="button button-primary" type="submit" disabled={busy}>{busy ? "Working…" : mode === "export" ? <><Download size={15} /> Download backup</> : <><ShieldCheck size={15} /> Verify backup</>}</button></div>
+  </form>;
+}
+
+function SettingsForm({ settings, onSave, onCancel, onClearData, onExportBackup, onRestoreBackup, error }: { settings: UserSettings; onSave: (settings: UserSettings) => void; onCancel: () => void; onClearData: () => void; onExportBackup: () => void; onRestoreBackup: () => void; error: string }) {
   const [draft, setDraft] = useState<UserSettings>(settings || defaultSettings);
   return <form className="modal-form settings-form" onSubmit={(event) => { event.preventDefault(); onSave(draft); }}>
     <label className="form-label">Appearance<select value={draft.theme} onChange={(event) => setDraft({ ...draft, theme: event.currentTarget.value as UserSettings["theme"] })}><option value="light">Light mode</option><option value="dark">Dark mode</option></select></label>
     <div className="settings-group"><strong>In-app notifications</strong><label className="setting-toggle"><span><BellRing size={16} /><span><b>Bill reminders</b><small>Show bills due within the next seven days</small></span></span><input type="checkbox" checked={draft.billReminders} onChange={(event) => setDraft({ ...draft, billReminders: event.currentTarget.checked })} /></label><label className="setting-toggle"><span><Wallet size={16} /><span><b>Budget alerts</b><small>Alert at 75%, 90%, and 100% of a category limit</small></span></span><input type="checkbox" checked={draft.budgetAlerts} onChange={(event) => setDraft({ ...draft, budgetAlerts: event.currentTarget.checked })} /></label></div>
     <p className="settings-note">These preferences are saved in this browser. Finora does not send push or email notifications.</p>
+    <div className="settings-backup-zone"><div><strong>Backup & restore</strong><p>Export an encrypted copy or restore your data on this device.</p></div><div className="settings-backup-actions"><button className="button button-outline" type="button" onClick={onExportBackup}><Download size={14} /> Export</button><button className="button button-outline" type="button" onClick={onRestoreBackup}><Upload size={14} /> Restore</button></div></div>
+    <p className="settings-note backup-scope-note">Encrypted with a passphrase you choose. Your passphrase is never saved; a forgotten passphrase cannot be recovered.</p>
     <div className="settings-danger-zone"><div><strong>Financial data</strong><p>Remove transactions, budgets, goals, and bills from this browser. Your profile and preferences stay saved.</p></div><button className="button button-danger-outline" type="button" onClick={onClearData}><Trash2 size={14} />Clear financial data</button></div>
     <FormError>{error}</FormError><div className="modal-actions"><button className="button button-outline" type="button" onClick={onCancel}>Cancel</button><button className="button button-primary" type="submit">Save settings</button></div>
   </form>;
@@ -785,7 +890,8 @@ function NotificationsPanel({ items, readIds, onOpen, onReadAll, onSettings }: {
 }
 
 function ConfirmDialog({ confirmation, onCancel, onConfirm }: { confirmation: Confirmation; onCancel: () => void; onConfirm: () => void }) {
-  return <ModalDialog title={confirmation.title} onClose={onCancel} className="confirmation-modal"><div className="confirm-content"><div className="confirm-icon"><Trash2 size={20} /></div><p>{confirmation.message}</p><div className="modal-actions"><button className="button button-outline" onClick={onCancel}>Cancel</button><button className="button button-danger" onClick={onConfirm}>{confirmation.confirmLabel}</button></div></div></ModalDialog>;
+  const Icon = confirmation.icon || Trash2;
+  return <ModalDialog title={confirmation.title} onClose={onCancel} className="confirmation-modal"><div className="confirm-content"><div className="confirm-icon"><Icon size={20} /></div><p>{confirmation.message}</p><div className="modal-actions"><button className="button button-outline" onClick={onCancel}>Cancel</button><button className="button button-danger" onClick={onConfirm}>{confirmation.confirmLabel}</button></div></div></ModalDialog>;
 }
 
 function Onboarding({ onCreate, error, dark }: { onCreate: (profile: UserProfile) => void; error: string; dark: boolean }) {

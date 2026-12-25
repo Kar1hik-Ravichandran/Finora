@@ -1,4 +1,4 @@
-import type { FinanceData, UserProfile, UserSettings } from "./types";
+import type { BackupContents, FinanceData, UserProfile, UserSettings } from "./types";
 
 const FINANCE_KEY = "finora-finance-data";
 const LEGACY_FINANCE_KEY = "paisa-finance-data";
@@ -68,9 +68,43 @@ export const categories = {
 export function loadData(): FinanceData {
   try {
     const saved = localStorage.getItem(FINANCE_KEY) || localStorage.getItem(LEGACY_FINANCE_KEY);
-    return saved ? { ...initialData, ...JSON.parse(saved), demo: false } : initialData;
+    if (!saved) return initialData;
+    const parsed: unknown = JSON.parse(saved);
+    if (!parsed || typeof parsed !== "object") return initialData;
+    return { ...initialData, ...parsed, demo: (parsed as Partial<FinanceData>).demo === true };
   } catch {
     return initialData;
+  }
+}
+
+export function restoreLocalBackup(contents: BackupContents) {
+  const updates: [string, string | null][] = [
+    [FINANCE_KEY, JSON.stringify(contents.financeData)],
+    [PROFILE_KEY, contents.profile ? JSON.stringify(contents.profile) : null],
+    [SETTINGS_KEY, JSON.stringify(contents.settings)],
+    [READ_NOTIFICATIONS_KEY, JSON.stringify(contents.readNotificationIds)],
+    [LEGACY_FINANCE_KEY, null],
+  ];
+  const previous = updates.map(([key]) => [key, localStorage.getItem(key)] as const);
+
+  try {
+    for (const [key, value] of updates) {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    }
+  } catch {
+    let rollbackFailed = false;
+    for (const [key, value] of previous) {
+      try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      } catch {
+        rollbackFailed = true;
+      }
+    }
+    throw new Error(rollbackFailed
+      ? "Restore failed, and this browser could not roll back every previous value."
+      : "Restore failed because this browser could not save the backup.");
   }
 }
 
