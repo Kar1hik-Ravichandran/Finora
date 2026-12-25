@@ -22,3 +22,7 @@ The migration in `supabase/migrations` is a PostgreSQL/Supabase starting point w
 ```powershell
 npm run build
 ```
+
+## Deploy to GitHub Pages
+
+The `main` branch workflow builds the app and deploys the `dist` directory. In the repository settings, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. Subsequent pushes to `main` deploy automatically; the workflow can also be started manually from the Actions tab.
