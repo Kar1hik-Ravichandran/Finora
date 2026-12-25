@@ -22,6 +22,14 @@ function bytesToHex(bytes: Uint8Array) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export function localDateKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export function currentMonthKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
 async function derivePinHash(pin: string, salt: Uint8Array) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 150_000 }, key, 256);
@@ -66,21 +74,42 @@ export async function registerLocalAccount(email: string, pin: string, profile: 
     pinHash: await derivePinHash(pin, salt),
   };
   const scopedKey = (key: string) => accountStorageKey(key, normalizedEmail);
-  if (useLegacyData) {
-    for (const key of [FINANCE_KEY, LEGACY_FINANCE_KEY, PROFILE_KEY, SETTINGS_KEY, READ_NOTIFICATIONS_KEY]) {
-      const value = localStorage.getItem(key);
-      if (value !== null) localStorage.setItem(scopedKey(key), value);
-    }
-  } else {
-    localStorage.setItem(scopedKey(FINANCE_KEY), JSON.stringify(initialData));
-    localStorage.setItem(scopedKey(SETTINGS_KEY), JSON.stringify(defaultSettings));
-    localStorage.setItem(scopedKey(READ_NOTIFICATIONS_KEY), JSON.stringify([]));
-  }
+  const updates: [string, string | null][] = useLegacyData
+    ? [FINANCE_KEY, LEGACY_FINANCE_KEY, PROFILE_KEY, SETTINGS_KEY, READ_NOTIFICATIONS_KEY]
+        .map((key) => [scopedKey(key), localStorage.getItem(key)] as [string, string | null])
+        .filter(([, value]) => value !== null)
+    : [
+        [scopedKey(FINANCE_KEY), JSON.stringify(initialData)],
+        [scopedKey(SETTINGS_KEY), JSON.stringify(defaultSettings)],
+        [scopedKey(READ_NOTIFICATIONS_KEY), JSON.stringify([])],
+      ];
   if (!localStorage.getItem(scopedKey(PROFILE_KEY))) {
-    localStorage.setItem(scopedKey(PROFILE_KEY), JSON.stringify(profile));
+    updates.push([scopedKey(PROFILE_KEY), JSON.stringify(profile)]);
   }
-  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify([...accounts, account]));
-  localStorage.setItem(ACTIVE_ACCOUNT_KEY, normalizedEmail);
+  updates.push(
+    [ACCOUNTS_KEY, JSON.stringify([...accounts, account])],
+    [ACTIVE_ACCOUNT_KEY, normalizedEmail],
+  );
+  const previous = updates.map(([key]) => [key, localStorage.getItem(key)] as const);
+  try {
+    for (const [key, value] of updates) {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    }
+  } catch {
+    let rollbackFailed = false;
+    for (const [key, value] of previous) {
+      try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      } catch {
+        rollbackFailed = true;
+      }
+    }
+    throw new Error(rollbackFailed
+      ? "Could not create the account, and the browser could not roll back every change."
+      : "Could not create the account because this browser could not save its workspace.");
+  }
 }
 
 export async function authenticateLocalAccount(email: string, pin: string) {
@@ -129,11 +158,11 @@ export const defaultSettings: UserSettings = {
 const today = new Date();
 const day = (offset: number) => {
   const date = new Date(today.getFullYear(), today.getMonth(), Math.max(1, today.getDate() - offset));
-  return date.toISOString().slice(0, 10);
+  return localDateKey(date);
 };
 const nextDate = (offset: number) => {
   const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
-  return date.toISOString().slice(0, 10);
+  return localDateKey(date);
 };
 
 export const initialData: FinanceData = {
@@ -174,6 +203,45 @@ export const initialData: FinanceData = {
   ],
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00`);
+  return !Number.isNaN(parsed.getTime()) && localDateKey(parsed) === value;
+}
+
+function isPositiveAmount(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+function isNonNegativeAmount(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isFinanceData(value: unknown): value is FinanceData {
+  if (!isRecord(value) || typeof value.demo !== "boolean" ||
+      !Array.isArray(value.transactions) || !Array.isArray(value.budgets) ||
+      !Array.isArray(value.goals) || !Array.isArray(value.bills)) return false;
+  return value.transactions.every((item) =>
+    isRecord(item) && typeof item.id === "string" && typeof item.name === "string" &&
+    typeof item.category === "string" && (item.type === "income" || item.type === "expense") &&
+    isPositiveAmount(item.amount) && isDate(item.date) &&
+    typeof item.method === "string" && typeof item.note === "string")
+    && value.budgets.every((item) =>
+      isRecord(item) && typeof item.category === "string" && isPositiveAmount(item.limit))
+    && value.goals.every((item) =>
+      isRecord(item) && typeof item.id === "string" && typeof item.name === "string" &&
+      isPositiveAmount(item.target) && isNonNegativeAmount(item.saved) && isDate(item.due))
+    && value.bills.every((item) =>
+      isRecord(item) && typeof item.id === "string" && typeof item.name === "string" &&
+      typeof item.category === "string" && isPositiveAmount(item.amount) &&
+      isDate(item.due) && typeof item.frequency === "string" && typeof item.paid === "boolean" &&
+      (item.paymentTransactionId === undefined || typeof item.paymentTransactionId === "string"));
+}
+
 export const categories = {
   expense: ["Food & groceries", "Shopping", "Transport", "Rent & housing", "Utilities", "Entertainment", "Healthcare", "Education", "Travel", "Insurance", "Personal", "Other"],
   income: ["Salary", "Freelance", "Business", "Investments", "Rental income", "Other income"],
@@ -184,8 +252,8 @@ export function loadData(): FinanceData {
     const saved = localStorage.getItem(accountStorageKey(FINANCE_KEY)) || localStorage.getItem(accountStorageKey(LEGACY_FINANCE_KEY));
     if (!saved) return initialData;
     const parsed: unknown = JSON.parse(saved);
-    if (!parsed || typeof parsed !== "object") return initialData;
-    return { ...initialData, ...parsed, demo: (parsed as Partial<FinanceData>).demo === true };
+    if (!isFinanceData(parsed)) return initialData;
+    return parsed;
   } catch {
     return initialData;
   }

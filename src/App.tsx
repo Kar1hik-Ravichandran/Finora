@@ -9,9 +9,9 @@ import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import {
-  authenticateLocalAccount, categories, defaultSettings, findLocalAccount, formatDate, formatMoney, initialData,
+  authenticateLocalAccount, categories, currentMonthKey, defaultSettings, findLocalAccount, formatDate, formatMoney, initialData,
   loadActiveAccount, loadData, loadLegacyProfile, loadProfile, loadReadNotifications, loadSettings,
-  logoutLocalAccount, registerLocalAccount, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings,
+  localDateKey, logoutLocalAccount, registerLocalAccount, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings,
 } from "./data";
 import { decryptBackup, encryptBackup } from "./backup";
 import type { BackupContents, Bill, Budget, FinanceData, FinanceNotification, Goal as SavingsGoal, Transaction, UserProfile, UserSettings } from "./types";
@@ -37,7 +37,6 @@ const navItems: { title: Section; icon: typeof LayoutDashboard }[] = [
 ];
 const colors = ["#7188ec", "#29b786", "#f3a64a", "#8c6ce3", "#e66d78", "#50a9bc", "#a9b879", "#b58b70"];
 const now = new Date();
-const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
 function BrandLogo() {
   return (
@@ -95,9 +94,9 @@ function App() {
       goals: next.goals.filter((item) => !initialData.goals.some((sample) => JSON.stringify(sample) === JSON.stringify(item))),
       bills: next.bills.filter((item) => !initialData.bills.some((sample) => JSON.stringify(sample) === JSON.stringify(item))),
     } : { ...next, demo: false };
-    setData(savedData);
     try {
       saveData(savedData);
+      setData(savedData);
       setNotice(leavingDemo ? `${message}. Sample records cleared.` : message);
       window.setTimeout(() => setNotice(""), 2600);
     } catch {
@@ -274,6 +273,7 @@ function App() {
     }
   };
 
+  const monthKey = currentMonthKey();
   const monthTransactions = data.transactions.filter((transaction) => transaction.date.startsWith(monthKey));
   const income = monthTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
   const expenses = monthTransactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + item.amount, 0);
@@ -334,7 +334,7 @@ function App() {
       for (let i = 6; i >= 0; i--) {
         const date = new Date();
         date.setDate(date.getDate() - i);
-        const key = date.toISOString().slice(0, 10);
+        const key = localDateKey(date);
         const values = data.transactions.filter((item) => item.date === key);
         rows.push({ label: new Intl.DateTimeFormat("en", { weekday: "short" }).format(date), income: values.filter((x) => x.type === "income").reduce((s, x) => s + x.amount, 0), expenses: values.filter((x) => x.type === "expense").reduce((s, x) => s + x.amount, 0) });
       }
@@ -379,7 +379,7 @@ function App() {
   };
   const openNewTransaction = (type?: "income" | "expense") => {
     setFormError("");
-    setEditing(type ? ({ id: "", name: "", category: type === "income" ? "Salary" : "Food & groceries", type, amount: 0, date: new Date().toISOString().slice(0, 10), method: "UPI", note: "" } satisfies Transaction) : null);
+    setEditing(type ? ({ id: "", name: "", category: type === "income" ? "Salary" : "Food & groceries", type, amount: 0, date: localDateKey(), method: "UPI", note: "" } satisfies Transaction) : null);
     setModal("transaction");
   };
   const saveTransaction = (event: FormEvent<HTMLFormElement>) => {
@@ -497,7 +497,7 @@ function App() {
       ? data.transactions.filter((item) => item.id !== bill.paymentTransactionId)
       : [{
         id: transactionId, name: bill.name, category: bill.category === "Housing" ? "Rent & housing" : bill.category,
-        type: "expense" as const, amount: bill.amount, date: new Date().toISOString().slice(0, 10), method: "Bank transfer", note: `${bill.frequency} bill`,
+        type: "expense" as const, amount: bill.amount, date: localDateKey(), method: "Bank transfer", note: `${bill.frequency} bill`,
       }, ...data.transactions];
     persist({ ...data, bills, transactions }, bill.paid ? "Bill marked unpaid" : "Bill paid and recorded as an expense");
   };
@@ -523,12 +523,19 @@ function App() {
   };
   const exportCsv = () => {
     const rows = [["Date", "Name", "Type", "Category", "Amount (INR)", "Payment method", "Notes"], ...filteredTransactions.map((item) => [item.date, item.name, item.type, item.category, String(item.amount), item.method, item.note])];
-    const csv = rows.map((row) => row.map((field) => `"${field.replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    const safeField = (field: string) => {
+      const normalized = /^[=+\-@]/.test(field) ? `'${field}` : field;
+      return `"${normalized.replace(/"/g, '""')}"`;
+    };
+    const csv = rows.map((row) => row.map((field) => safeField(field)).join(",")).join("\r\n");
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    link.href = url;
     link.download = "finora-transactions.csv";
+    document.body.appendChild(link);
     link.click();
-    URL.revokeObjectURL(link.href);
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   if (!authenticatedEmail || !profile) return <AuthScreen onContinue={handleAuth} error={formError} dark={dark} />;
@@ -609,6 +616,7 @@ function Overview({ data, profileName, income, expenses, balance, saved, budgetS
   categoryData: { name: string; value: number }[]; chartData: { label: string; income: number; expenses: number }[]; period: Period;
   setPeriod: (period: Period) => void; changeSection: (section: Section) => void; addTransaction: (type?: "income" | "expense") => void; markBillPaid: (bill: Bill) => void;
 }) {
+  const monthKey = currentMonthKey();
   const upcoming = [...data.bills].filter((bill) => !bill.paid).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 3);
   const recent = [...data.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const percentage = budgetTotal ? Math.min(Math.round(budgetSpend / budgetTotal * 100), 100) : 0;
@@ -662,6 +670,7 @@ function Overview({ data, profileName, income, expenses, balance, saved, budgetS
 }
 
 function monthExpenseCount(data: FinanceData) {
+  const monthKey = currentMonthKey();
   const count = data.transactions.filter((item) => item.type === "expense" && item.date.startsWith(monthKey)).length;
   return `${count} transaction${count === 1 ? "" : "s"}`;
 }
@@ -754,14 +763,46 @@ function EmptyState({ text }: { text: string }) {
 }
 
 function ModalDialog({ title, onClose, children, className = "" }: { title: string; onClose: () => void; children: React.ReactNode; className?: string }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key === "Tab" && dialogRef.current) {
+        const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+        ));
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className={`modal ${className}`} role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-header"><h2 id="modal-title">{title}</h2><button className="icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button></div>{children}</div></div>;
+  }, []);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    );
+    firstFocusable?.focus();
+    return () => previouslyFocused?.focus();
+  }, []);
+
+  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div ref={dialogRef} className={`modal ${className}`} role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-header"><h2 id="modal-title">{title}</h2><button className="icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button></div>{children}</div></div>;
 }
 
 function FormError({ children }: { children: string }) {
@@ -776,7 +817,7 @@ function TransactionForm({ editing, onSubmit, onCancel, error }: { editing: Tran
     setType(next);
     setSelectedCategory(categories[next][0]);
   };
-  return <form className="modal-form" onSubmit={onSubmit}><label className="form-label">Type<div className="type-toggle"><label><input type="radio" name="type" value="expense" checked={type === "expense"} onChange={() => changeType("expense")} /> Expense</label><label><input type="radio" name="type" value="income" checked={type === "income"} onChange={() => changeType("income")} /> Income</label></div></label><div className="form-grid"><label className="form-label full-field">Name<input required name="name" maxLength={160} placeholder="e.g. Grocery shopping" defaultValue={editing?.name} autoFocus /></label><label className="form-label">Amount (₹)<input required min="0.01" step="0.01" name="amount" type="number" placeholder="0.00" defaultValue={editing?.amount || ""} /></label><label className="form-label">Date<input required name="date" type="date" defaultValue={editing?.date || new Date().toISOString().slice(0, 10)} /></label><label className="form-label">Category<select name="category" value={selectedCategory} onChange={(event) => setSelectedCategory(event.currentTarget.value)}>{categories[type].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-label">Payment method<select name="method" defaultValue={editing?.method || "UPI"}>{["UPI", "Cash", "Debit card", "Credit card", "Bank transfer"].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-label full-field">Notes <span className="optional">(optional)</span><input name="note" maxLength={2000} placeholder="Add a note..." defaultValue={editing?.note} /></label></div><FormError>{error}</FormError><div className="modal-actions"><button className="button button-outline" type="button" onClick={onCancel}>Cancel</button><button className="button button-primary" type="submit">{editing?.id ? "Save changes" : "Add transaction"}</button></div></form>;
+  return <form className="modal-form" onSubmit={onSubmit}><label className="form-label">Type<div className="type-toggle"><label><input type="radio" name="type" value="expense" checked={type === "expense"} onChange={() => changeType("expense")} /> Expense</label><label><input type="radio" name="type" value="income" checked={type === "income"} onChange={() => changeType("income")} /> Income</label></div></label><div className="form-grid"><label className="form-label full-field">Name<input required name="name" maxLength={160} placeholder="e.g. Grocery shopping" defaultValue={editing?.name} autoFocus /></label><label className="form-label">Amount (₹)<input required min="0.01" step="0.01" name="amount" type="number" placeholder="0.00" defaultValue={editing?.amount || ""} /></label><label className="form-label">Date<input required name="date" type="date" defaultValue={editing?.date || localDateKey()} /></label><label className="form-label">Category<select name="category" value={selectedCategory} onChange={(event) => setSelectedCategory(event.currentTarget.value)}>{categories[type].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-label">Payment method<select name="method" defaultValue={editing?.method || "UPI"}>{["UPI", "Cash", "Debit card", "Credit card", "Bank transfer"].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-label full-field">Notes <span className="optional">(optional)</span><input name="note" maxLength={2000} placeholder="Add a note..." defaultValue={editing?.note} /></label></div><FormError>{error}</FormError><div className="modal-actions"><button className="button button-outline" type="button" onClick={onCancel}>Cancel</button><button className="button button-primary" type="submit">{editing?.id ? "Save changes" : "Add transaction"}</button></div></form>;
 }
 
 function GoalForm({ goal, onSubmit, onCancel, error }: { goal: SavingsGoal | null; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; error: string }) {
@@ -784,7 +825,7 @@ function GoalForm({ goal, onSubmit, onCancel, error }: { goal: SavingsGoal | nul
 }
 
 function BillForm({ bill, onSubmit, onCancel, error }: { bill: Bill | null; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; error: string }) {
-  return <form className="modal-form" onSubmit={onSubmit}><div className="form-grid"><label className="form-label full-field">Bill or subscription<input name="name" required maxLength={160} placeholder="e.g. Home internet" defaultValue={bill?.name} autoFocus /></label><label className="form-label">Amount (₹)<input name="amount" required min="0.01" step="0.01" type="number" placeholder="0.00" defaultValue={bill?.amount || ""} /></label><label className="form-label">Next due date<input name="due" required type="date" defaultValue={bill?.due || new Date().toISOString().slice(0, 10)} /></label><label className="form-label">Category<select name="category" defaultValue={bill?.category || "Utilities"}>{["Housing", "Utilities", "Insurance", "Entertainment", "Loan / EMI", "Other"].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-label">Frequency<select name="frequency" defaultValue={bill?.frequency || "Monthly"}>{["Monthly", "Weekly", "Quarterly", "Yearly"].map((item) => <option key={item}>{item}</option>)}</select></label></div><FormError>{error}</FormError><div className="modal-actions"><button className="button button-outline" type="button" onClick={onCancel}>Cancel</button><button className="button button-primary" type="submit">{bill ? "Save changes" : "Add bill"}</button></div></form>;
+  return <form className="modal-form" onSubmit={onSubmit}><div className="form-grid"><label className="form-label full-field">Bill or subscription<input name="name" required maxLength={160} placeholder="e.g. Home internet" defaultValue={bill?.name} autoFocus /></label><label className="form-label">Amount (₹)<input name="amount" required min="0.01" step="0.01" type="number" placeholder="0.00" defaultValue={bill?.amount || ""} /></label><label className="form-label">Next due date<input name="due" required type="date" defaultValue={bill?.due || localDateKey()} /></label><label className="form-label">Category<select name="category" defaultValue={bill?.category || "Utilities"}>{["Housing", "Utilities", "Insurance", "Entertainment", "Loan / EMI", "Other"].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-label">Frequency<select name="frequency" defaultValue={bill?.frequency || "Monthly"}>{["Monthly", "Weekly", "Quarterly", "Yearly"].map((item) => <option key={item}>{item}</option>)}</select></label></div><FormError>{error}</FormError><div className="modal-actions"><button className="button button-outline" type="button" onClick={onCancel}>Cancel</button><button className="button button-primary" type="submit">{bill ? "Save changes" : "Add bill"}</button></div></form>;
 }
 
 function ContributionForm({ onSubmit, onCancel, error }: { onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; error: string }) {
@@ -896,7 +937,7 @@ function BackupForm({ mode, contents, onCancel, onRestore, onExportComplete }: {
         const url = URL.createObjectURL(new Blob([serialized], { type: "application/json" }));
         const link = document.createElement("a");
         link.href = url;
-        link.download = `finora-backup-${new Date().toISOString().slice(0, 10)}.finora-backup`;
+        link.download = `finora-backup-${localDateKey()}.finora-backup`;
         document.body.appendChild(link);
         link.click();
         link.remove();
