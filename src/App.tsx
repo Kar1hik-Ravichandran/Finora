@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, Bell, BellRing, BriefcaseBusiness, Camera,
   CalendarDays, Check, ChevronLeft, ChevronRight, CreditCard, Download, Ellipsis, FileText, Filter,
-  Goal, HandCoins, House, LayoutDashboard, LogOut, Menu, Moon, Pencil, Plus, Search, Settings, Upload,
+  Goal, HandCoins, Heart, House, LayoutDashboard, LogOut, Menu, Moon, Pencil, Plus, Search, Settings, Upload,
   ShieldCheck, Sparkles, Sun, Target, Trash2, TrendingUp, UserRound, Wallet, X, Zap,
 } from "lucide-react";
 import {
@@ -17,7 +17,7 @@ import { decryptBackup, encryptBackup } from "./backup";
 import type { BackupContents, Bill, Budget, FinanceData, FinanceNotification, Goal as SavingsGoal, Transaction, UserProfile, UserSettings } from "./types";
 
 type Section = "Overview" | "Transactions" | "Budgets" | "Goals" | "Bills & subscriptions" | "Reports";
-type Modal = "transaction" | "goal" | "bill" | "contribute" | "budget" | "profile" | "settings" | "notifications" | "backupExport" | "backupRestore" | null;
+type Modal = "transaction" | "goal" | "bill" | "contribute" | "budget" | "profile" | "settings" | "notifications" | "loveLetter" | "backupExport" | "backupRestore" | null;
 type Period = "Week" | "Month" | "Quarter" | "Year";
 type Confirmation = {
   title: string;
@@ -334,8 +334,16 @@ function App() {
         }
       });
     }
+    if (profile?.fullName.trim().replace(/\s+/g, " ").toLowerCase() === "siamala karthik") {
+      items.push({
+        id: "karthik-love-letter",
+        title: "Karthik - Love letter ❤️",
+        description: "A little note, written just for you.",
+        kind: "love-letter",
+      });
+    }
     return items.sort((a, b) => a.title.localeCompare(b.title));
-  }, [data.bills, data.budgets, data.transactions, settings]);
+  }, [data.bills, data.budgets, data.transactions, profile?.fullName, settings]);
 
   const categoryData = useMemo(() => {
     const groups = monthTransactions.filter((item) => item.type === "expense").reduce<Record<string, number>>((acc, item) => {
@@ -391,6 +399,10 @@ function App() {
   };
   const activateNotification = (item: FinanceNotification) => {
     markNotificationRead(item.id);
+    if (item.kind === "love-letter") {
+      setModal("loveLetter");
+      return;
+    }
     setModal(null);
     changeSection(item.action);
   };
@@ -623,7 +635,7 @@ function App() {
           {section === "Reports" && <Reports categoryData={categoryData} chartData={chartData} period={period} setPeriod={setPeriod} income={income} expenses={expenses} exportCsv={exportCsv} />}
         </div>
       </main>
-      {modal && <ModalDialog title={modal === "transaction" ? editing?.id ? "Edit transaction" : "Add transaction" : modal === "goal" ? goalTarget ? "Edit goal" : "Create a savings goal" : modal === "bill" ? billTarget ? "Edit recurring payment" : "Add a recurring bill" : modal === "contribute" ? `Add to ${goalTarget?.name}` : modal === "budget" ? "Add a category budget" : modal === "profile" ? "Your profile" : modal === "settings" ? "Settings" : modal === "backupExport" ? "Create encrypted backup" : modal === "backupRestore" ? "Restore from backup" : "Notifications"} onClose={closeModal} className={modal === "notifications" ? "notification-modal" : modal === "backupExport" || modal === "backupRestore" ? "backup-modal" : ""}>
+      {modal && <ModalDialog title={modal === "transaction" ? editing?.id ? "Edit transaction" : "Add transaction" : modal === "goal" ? goalTarget ? "Edit goal" : "Create a savings goal" : modal === "bill" ? billTarget ? "Edit recurring payment" : "Add a recurring bill" : modal === "contribute" ? `Add to ${goalTarget?.name}` : modal === "budget" ? "Add a category budget" : modal === "profile" ? "Your profile" : modal === "settings" ? "Settings" : modal === "loveLetter" ? "Karthik - Love letter ❤️" : modal === "backupExport" ? "Create encrypted backup" : modal === "backupRestore" ? "Restore from backup" : "Notifications"} onClose={closeModal} className={modal === "notifications" ? "notification-modal" : modal === "loveLetter" ? "love-letter-modal" : modal === "backupExport" || modal === "backupRestore" ? "backup-modal" : ""}>
         {modal === "transaction" && <TransactionForm editing={editing} onSubmit={saveTransaction} onCancel={closeModal} error={formError} />}
         {modal === "goal" && <GoalForm goal={goalTarget} onSubmit={saveGoal} onCancel={closeModal} error={formError} />}
         {modal === "bill" && <BillForm bill={billTarget} onSubmit={saveBill} onCancel={closeModal} error={formError} />}
@@ -634,6 +646,7 @@ function App() {
         {modal === "backupExport" && <BackupForm mode="export" contents={{ financeData: data, profile, settings, readNotificationIds }} onCancel={closeModal} onRestore={handleBackupRestore} onExportComplete={() => { setModal(null); showNotice("Encrypted backup downloaded"); }} />}
         {modal === "backupRestore" && <BackupForm mode="restore" contents={{ financeData: data, profile, settings, readNotificationIds }} onCancel={closeModal} onRestore={handleBackupRestore} />}
         {modal === "notifications" && <NotificationsPanel items={notifications} readIds={readNotificationIds} onOpen={activateNotification} onReadAll={markAllNotificationsRead} onSettings={() => openModal("settings")} />}
+        {modal === "loveLetter" && <LoveLetter />}
       </ModalDialog>}
       {confirmation && <ConfirmDialog confirmation={confirmation} onCancel={() => setConfirmation(null)} onConfirm={() => { confirmation.onConfirm(); setConfirmation(null); }} />}
       {notice && <div className="toast" role="status" aria-live="polite"><Check size={16} />{notice}<button aria-label="Dismiss notification" onClick={dismissNotice}><X size={14} /></button></div>}
@@ -1085,8 +1098,20 @@ function NotificationsPanel({ items, readIds, onOpen, onReadAll, onSettings }: {
   const unreadCount = items.filter((item) => !readIds.includes(item.id)).length;
   return <div className="notifications-panel"><div className="notifications-toolbar"><span>{unreadCount ? `${unreadCount} unread` : "You're all caught up"}</span><button className="plain-link" onClick={onReadAll} disabled={!unreadCount}>Mark all read</button></div>{items.length ? <div className="notification-list">{items.map((item) => {
     const isRead = readIds.includes(item.id);
-    return <button className={`notification-item ${isRead ? "read" : "unread"}`} key={item.id} onClick={() => onOpen(item)}><span className="notification-icon">{item.action === "Budgets" ? <Wallet size={17} /> : <CalendarDays size={17} />}</span><span className="notification-copy"><strong>{item.title}</strong><small>{item.description}</small></span>{!isRead && <i aria-label="Unread" />}</button>;
+    return <button className={`notification-item ${isRead ? "read" : "unread"}`} key={item.id} onClick={() => onOpen(item)}><span className={`notification-icon ${item.kind === "love-letter" ? "love-letter-icon" : ""}`}>{item.kind === "love-letter" ? <Heart size={17} fill="currentColor" /> : item.action === "Budgets" ? <Wallet size={17} /> : <CalendarDays size={17} />}</span><span className="notification-copy"><strong>{item.title}</strong><small>{item.description}</small></span>{!isRead && <i aria-label="Unread" />}</button>;
   })}</div> : <EmptyState text="No bill or budget alerts right now." />}<div className="notification-settings"><span>Choose which alerts you see.</span><button className="plain-link" onClick={onSettings}>Notification settings <Settings size={14} /></button></div></div>;
+}
+
+function LoveLetter() {
+  return <article className="love-letter" aria-label="Love letter from Karthik to Siamala">
+    <div className="love-letter-floating-hearts" aria-hidden="true"><span>♥</span><span>♥</span><span>♥</span><span>♥</span></div>
+    <div className="love-letter-seal"><Heart size={22} fill="currentColor" /></div>
+    <p className="love-letter-eyebrow"><Sparkles size={13} /> A LITTLE NOTE FOR YOU</p>
+    <h3>My dearest Siamala,</h3>
+    <p>Life feels brighter with your kindness, your laughter, and all the little moments we share.</p>
+    <p>Thank you for being someone I can always cherish. I hope this note reminds you that you are loved, today and every day.</p>
+    <p className="love-letter-signature">With all my love,<strong>Karthik ❤️</strong></p>
+  </article>;
 }
 
 function ConfirmDialog({ confirmation, onCancel, onConfirm }: { confirmation: Confirmation; onCancel: () => void; onConfirm: () => void }) {

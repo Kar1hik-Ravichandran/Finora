@@ -65,5 +65,7 @@ export type FinanceNotification = {
   id: string;
   title: string;
   description: string;
-  action: "Bills & subscriptions" | "Budgets";
-};
+} & (
+  | { kind: "love-letter" }
+  | { kind?: "finance"; action: "Bills & subscriptions" | "Budgets" }
+);

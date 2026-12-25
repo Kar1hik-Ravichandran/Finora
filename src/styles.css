@@ -448,13 +448,42 @@ h1, h2, h3, p { margin-top: 0; }
 .notification-copy small { color: var(--muted); font-size: 8px; }
 .notification-item > i { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #6580e5; }
 .notification-item.read .notification-icon { color: #929bad; background: var(--surface-soft); }
+.notification-icon.love-letter-icon { color: #d65b7b; background: #fff0f4; }
 .notification-settings { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 11px; color: var(--muted); font-size: 8px; }
 .notification-modal { width: min(100%, 500px); }
+.love-letter-modal { width: min(100%, 480px); }
+.love-letter { position: relative; isolation: isolate; overflow: hidden; padding: 28px 26px 24px; border-radius: 0 0 12px 12px; color: var(--text); background: linear-gradient(145deg, #fffafb, #fff0f4); animation: love-letter-open .65s cubic-bezier(.2,.8,.25,1) both; }
+.love-letter-seal { width: 48px; height: 48px; margin: 0 auto 15px; display: grid; place-items: center; border: 1px solid #f6cbd6; border-radius: 50%; color: #d65b7b; background: #fff; box-shadow: 0 5px 18px #d65b7b24; animation: love-heart-beat 1.4s .55s ease-in-out both; }
+.love-letter-eyebrow { margin: 0 0 13px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #c05a76; font-size: 8px; font-weight: 700; letter-spacing: 1.25px; }
+.love-letter h3 { margin: 0 0 12px; color: #7d354d; font: 700 19px "Segoe UI", sans-serif; text-align: center; }
+.love-letter > p:not(.love-letter-eyebrow) { position: relative; z-index: 1; margin: 0 0 11px; color: #775f67; font-size: 11px; line-height: 1.75; text-align: center; }
+.love-letter .love-letter-signature { margin-top: 19px; margin-bottom: 0; color: #a0526a; font-style: italic; }
+.love-letter-signature strong { display: block; margin-top: 4px; color: #a43859; font-size: 14px; font-style: normal; }
+.love-letter-floating-hearts { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
+.love-letter-floating-hearts span { position: absolute; bottom: -18px; left: 18%; color: #e9819a; font-size: 12px; opacity: 0; animation: love-heart-float 4s ease-in infinite; }
+.love-letter-floating-hearts span:nth-child(2) { left: 39%; font-size: 8px; animation-delay: 1.2s; }
+.love-letter-floating-hearts span:nth-child(3) { left: 68%; font-size: 14px; animation-delay: 2.1s; }
+.love-letter-floating-hearts span:nth-child(4) { left: 84%; font-size: 9px; animation-delay: .6s; }
+@keyframes love-letter-open { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes love-heart-beat { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.16); } 55% { transform: scale(.96); } 75% { transform: scale(1.08); } }
+@keyframes love-heart-float { 0% { opacity: 0; transform: translateY(0) scale(.7) rotate(-8deg); } 20% { opacity: .48; } 100% { opacity: 0; transform: translateY(-165px) scale(1.2) rotate(12deg); } }
+.dark .love-letter { background: linear-gradient(145deg, #352733, #302431); }
+.dark .love-letter h3 { color: #ffd2df; }
+.dark .love-letter > p:not(.love-letter-eyebrow) { color: #e1c4ce; }
+.dark .love-letter-seal { border-color: #704152; background: #422d39; }
+.dark .notification-icon.love-letter-icon { color: #f0a2b8; background: #402b38; }
 .confirmation-modal { width: min(100%, 400px); }
 .confirm-content { padding: 21px; }
 .confirm-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 11px; color: #cb5260; background: #fff0f1; }
 .confirm-content > p { margin: 14px 0 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
 .confirm-content .modal-actions { margin-top: 18px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .love-letter,
+  .love-letter-seal,
+  .love-letter-floating-hearts span { animation: none; }
+  .love-letter-floating-hearts { display: none; }
+}
 
 .dark { --page: #111827; --surface: #1b2535; --surface-soft: #202b3d; --text: #e6ebf4; --muted: #9aa6ba; --line: #2a3547; --shadow: 0 2px 9px rgba(0,0,0,.12); --sidebar-bg: #0c1424; --sidebar-text: #9da8bd; --sidebar-muted: #78839d; --sidebar-border: #ffffff16; --sidebar-hover: #ffffff0c; --sidebar-active-bg: #ffffff12; --sidebar-active-text: #f8fbff; --sidebar-accent: #8fe1be; --sidebar-count-bg: #ffffff15; --sidebar-promo-bg: linear-gradient(135deg, #1d2b48, #182640); --sidebar-promo-border: #ffffff13; --sidebar-promo-strong: #f1f4fb; --sidebar-promo-muted: #9ba8bd; --sidebar-promo-accent: #9ae4c1; }
 .dark .topbar { background: var(--surface); }
