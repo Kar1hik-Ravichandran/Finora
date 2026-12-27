@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentMonthKey, getBillOccurrences, localDateKey } from "./data";
+import { currentMonthKey, getBillOccurrences, getDaysOverdue, localDateKey } from "./data";
 import type { Bill } from "./types";
 
 const bill: Bill = {
@@ -21,6 +21,14 @@ describe("local date helpers", () => {
   it("formats the current month as YYYY-MM", () => {
     const date = new Date(2026, 11, 25);
     expect(currentMonthKey(date)).toBe("2026-12");
+  });
+});
+
+describe("bill overdue days", () => {
+  it("counts past calendar days while keeping today's and future dues non-overdue", () => {
+    expect(getDaysOverdue("2026-11-29", "2026-12-27")).toBe(28);
+    expect(getDaysOverdue("2026-12-27", "2026-12-27")).toBe(0);
+    expect(getDaysOverdue("2026-12-28", "2026-12-27")).toBe(0);
   });
 });
 

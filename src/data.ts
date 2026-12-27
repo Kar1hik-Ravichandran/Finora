@@ -26,6 +26,13 @@ export function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+export function getDaysOverdue(due: string, today = localDateKey()) {
+  const dueTime = Date.parse(`${due}T00:00:00Z`);
+  const todayTime = Date.parse(`${today}T00:00:00Z`);
+  if (Number.isNaN(dueTime) || Number.isNaN(todayTime)) return 0;
+  return Math.max(0, Math.floor((todayTime - dueTime) / 86400000));
+}
+
 export function currentMonthKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }

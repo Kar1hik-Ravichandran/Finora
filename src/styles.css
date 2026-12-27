@@ -326,7 +326,7 @@ h1, h2, h3, p { margin-top: 0; }
 .bill-item-amount { min-width: 75px; color: var(--text); font: 600 10px "Segoe UI", sans-serif; text-align: right; }
 .bill-status { min-width: 57px; text-align: center; font-size: 8px; }
 .bill-status.due { color: #d8933c; }
-.bill-status.overdue { color: #d45d66; }
+.bill-status.overdue, .mobile-bill-status.overdue { color: #d45d66; font-weight: 700; }
 .bill-status.paid { color: #299d72; }
 .mobile-bill-status { display: none; }
 .bill-action { min-height: 29px; font-size: 8px; }
@@ -513,7 +513,7 @@ h1, h2, h3, p { margin-top: 0; }
 .dark .empty-state > div { color: #a2ade7; background: #29334c; }
 .dark .bill-calendar { border-color: #44373a; background: #322a30; }
 .dark .bill-calendar strong { color: #e5e8f0; }
-.dark .overdue-bills-preview h3, .dark .overdue-occurrence-group h3 { color: #f18e97; }
+.dark .overdue-bills-preview h3, .dark .overdue-occurrence-group h3, .dark .bill-status.overdue, .dark .mobile-bill-status.overdue { color: #f18e97; }
 .dark .delete-bill { color: #f18e97; }
 .dark .delete-bill:hover { border-color: #593940; background: #32252c; }
 .dark .info-note { border-color: var(--line); color: #a4afbf; background: #202b3d; }

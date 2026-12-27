@@ -9,7 +9,7 @@ import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import {
-  authenticateLocalAccount, categories, currentMonthKey, defaultSettings, findLocalAccount, formatDate, formatMoney, getBillOccurrences, initialData,
+  authenticateLocalAccount, categories, currentMonthKey, defaultSettings, findLocalAccount, formatDate, formatMoney, getBillOccurrences, getDaysOverdue, initialData,
   loadActiveAccount, loadData, loadLegacyProfile, loadProfile, loadReadNotifications, loadSettings,
   localDateKey, logoutLocalAccount, registerLocalAccount, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings,
 } from "./data";
@@ -923,8 +923,10 @@ function BillOccurrenceList({ rows, editBill, markBillPaid, deleteBill }: {
     }
   }
   return <div className="bills-list">{rows.map(({ bill, occurrence }) => {
-    const status = occurrence.paid ? "Paid" : occurrence.due < today ? "Overdue" : "Upcoming";
-    const statusClass = occurrence.paid ? "paid" : occurrence.due < today ? "overdue" : "due";
+    const daysOverdue = getDaysOverdue(occurrence.due, today);
+    const isOverdue = daysOverdue > 0;
+    const status = occurrence.paid ? "Paid" : isOverdue ? `Overdue by ${daysOverdue} day${daysOverdue === 1 ? "" : "s"}` : "Upcoming";
+    const statusClass = occurrence.paid ? "paid" : isOverdue ? "overdue" : "due";
     const isLatest = latestDueByBill.get(bill.id) === occurrence.due;
     return <div className="bill-item" key={`${bill.id}-${occurrence.due}`}>
       <div className="bill-calendar"><span>{new Date(`${occurrence.due}T00:00:00`).toLocaleDateString("en", { month: "short" })}</span><strong>{new Date(`${occurrence.due}T00:00:00`).getDate()}</strong></div>
@@ -943,8 +945,8 @@ function Bills({ data, addBill, showHistory, editBill, markBillPaid, deleteBill 
   const billRows = data.bills.flatMap((bill) => getBillOccurrences(bill)
     .map((occurrence) => ({ bill, occurrence })))
     .sort((first, second) => first.occurrence.due.localeCompare(second.occurrence.due));
-  const overdueRows = billRows.filter(({ occurrence }) => !occurrence.paid && occurrence.due < today);
-  const upcomingRows = billRows.filter(({ occurrence }) => !occurrence.paid && occurrence.due >= today);
+  const overdueRows = billRows.filter(({ occurrence }) => !occurrence.paid && getDaysOverdue(occurrence.due, today) > 0);
+  const upcomingRows = billRows.filter(({ occurrence }) => !occurrence.paid && getDaysOverdue(occurrence.due, today) === 0);
   const paidRows = billRows.filter(({ occurrence }) => occurrence.paid);
   const monthly = data.bills.reduce((sum, bill) => sum + (bill.frequency === "Monthly" ? bill.amount : bill.frequency === "Weekly" ? bill.amount * 52 / 12 : bill.frequency === "Quarterly" ? bill.amount / 3 : bill.frequency === "Yearly" ? bill.amount / 12 : bill.amount), 0);
   return <>
