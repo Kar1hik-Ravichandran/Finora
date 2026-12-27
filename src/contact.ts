@@ -10,13 +10,13 @@ const CONTACT_EMAIL = "kar1hik.ravichandran@gmail.com";
 export function createContactMailto({ name, email, topic, message }: ContactMessage) {
   const subject = `[Finora] ${topic}`;
   const body = [
-    "Hello Finora,",
+    "Hello Karthik,",
     "",
     message,
     "",
-    "---",
-    `Name: ${name}`,
-    `Reply email: ${email}`,
+    "Best regards,",
+    name,
+    `Reply-to email: ${email}`,
   ].join("\r\n");
   return `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }

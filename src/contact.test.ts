@@ -14,13 +14,13 @@ describe("contact email draft", () => {
     expect(mailto).not.toContain("+");
     expect(parsed.searchParams.get("subject")).toBe("[Finora] Suggestion");
     expect(parsed.searchParams.get("body")).toBe([
-      "Hello Finora,",
+      "Hello Karthik,",
       "",
       "Please improve the budget page.",
       "",
-      "---",
-      "Name: Karthik + Finora",
-      "Reply email: karthik+finora@example.com",
+      "Best regards,",
+      "Karthik + Finora",
+      "Reply-to email: karthik+finora@example.com",
     ].join("\r\n"));
   });
 });
