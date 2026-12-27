@@ -13,6 +13,7 @@ import {
   loadActiveAccount, loadData, loadLegacyProfile, loadProfile, loadReadNotifications, loadSettings,
   localDateKey, logoutLocalAccount, registerLocalAccount, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings, updateLocalAccountPin,
 } from "./data";
+import { createContactMailto } from "./contact";
 import { decryptBackup, encryptBackup } from "./backup";
 import type { BackupContents, Bill, BillOccurrence, Budget, FinanceData, FinanceNotification, Goal as SavingsGoal, Transaction, UserProfile, UserSettings } from "./types";
 
@@ -793,17 +794,14 @@ function Contact({ profile }: { profile: UserProfile }) {
     const email = String(formData.get("email") ?? "").trim();
     const topic = String(formData.get("topic") ?? "Question");
     const message = String(formData.get("message") ?? "").trim();
-    const subject = `[Finora] ${topic}`;
-    const body = `${message}\n\n---\nName: ${name}\nReply email: ${email}`;
-    const mailto = `mailto:kar1hik.ravichandran@gmail.com?${new URLSearchParams({ subject, body })}`;
-    window.location.href = mailto;
+    window.location.href = createContactMailto({ name, email, topic, message });
   };
 
   return <>
-    <PageHeading eyebrow="GET IN TOUCH" title="Contact" description="Questions, feedback, or suggestions? Send a message directly to Finora." />
+    <PageHeading eyebrow="GET IN TOUCH" title="Contact" description="Share a question, report a problem, or suggest an improvement." />
     <div className="contact-layout">
       <section className="panel contact-form-panel">
-        <div className="contact-panel-heading"><div className="contact-panel-icon"><Mail size={19} /></div><div><h2>Send a message</h2><p>We'd be glad to hear from you.</p></div></div>
+        <div className="contact-panel-heading"><div className="contact-panel-icon"><Mail size={19} /></div><div><h2>Send a message</h2><p>Your note will be prepared in your email app.</p></div></div>
         <form className="contact-form" onSubmit={sendMessage}>
           <div className="form-grid">
             <label className="form-label">Your name<input name="name" autoComplete="name" required maxLength={80} defaultValue={profile.fullName} /></label>
@@ -811,7 +809,7 @@ function Contact({ profile }: { profile: UserProfile }) {
             <label className="form-label full-field">What is this about?<select name="topic" defaultValue="Question"><option>Question</option><option>Suggestion</option><option>Bug report</option><option>Other</option></select></label>
           </div>
           <label className="form-label">Message<textarea name="message" required minLength={10} maxLength={5000} rows={7} placeholder="Tell us how we can help..." /></label>
-          <div className="contact-form-footer"><p>Your default email app will open with this message. Finora does not attach your financial data.</p><button className="button button-primary" type="submit"><Send size={15} /> Continue to email</button></div>
+          <div className="contact-form-footer"><p>This opens a draft for you to review and send. Your financial data is never included.</p><button className="button button-primary" type="submit"><Send size={15} /> Open email draft</button></div>
         </form>
       </section>
     </div>
