@@ -98,6 +98,14 @@ async function derivePinHash(pin: string, salt: Uint8Array) {
   return bytesToHex(new Uint8Array(bits));
 }
 
+async function matchesLocalAccountPin(account: LocalAccount, pin: string) {
+  if (!/^[\da-f]{32}$/i.test(account.pinSalt)) return false;
+  const saltBytes = account.pinSalt.match(/.{2}/g);
+  if (!saltBytes || saltBytes.length !== 16) return false;
+  const salt = new Uint8Array(saltBytes.map((byte) => Number.parseInt(byte, 16)));
+  return (await derivePinHash(pin, salt)) === account.pinHash;
+}
+
 function loadLocalAccounts(): LocalAccount[] {
   try {
     const stored = localStorage.getItem(ACCOUNTS_KEY);
@@ -177,12 +185,35 @@ export async function registerLocalAccount(email: string, pin: string, profile: 
 export async function authenticateLocalAccount(email: string, pin: string) {
   const normalizedEmail = email.trim().toLowerCase();
   const account = loadLocalAccounts().find((item) => item.email === normalizedEmail);
-  if (!account) return false;
-  const salt = new Uint8Array(account.pinSalt.match(/.{2}/g)?.map((byte) => Number.parseInt(byte, 16)) ?? []);
-  if (salt.length !== 16) return false;
-  const candidate = await derivePinHash(pin, salt);
-  if (candidate !== account.pinHash) return false;
+  if (!account || !(await matchesLocalAccountPin(account, pin))) return false;
   localStorage.setItem(ACTIVE_ACCOUNT_KEY, normalizedEmail);
+  return true;
+}
+
+export async function updateLocalAccountPin(currentPin: string, nextPin: string) {
+  if (!/^\d{4}$/.test(nextPin)) {
+    throw new Error("The new PIN must contain exactly four digits.");
+  }
+
+  const activeEmail = loadActiveAccount();
+  if (!activeEmail) return false;
+  const accounts = loadLocalAccounts();
+  const accountIndex = accounts.findIndex((account) => account.email === activeEmail);
+  const account = accounts[accountIndex];
+  if (!account || !(await matchesLocalAccountPin(account, currentPin))) return false;
+
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const updatedAccount = {
+    ...account,
+    pinSalt: bytesToHex(salt),
+    pinHash: await derivePinHash(nextPin, salt),
+  };
+  accounts[accountIndex] = updatedAccount;
+  try {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+  } catch {
+    throw new Error("Could not save your new PIN in this browser. Check available storage and try again.");
+  }
   return true;
 }
 
@@ -190,7 +221,8 @@ export function logoutLocalAccount() {
   localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
 }
 
-export function loadLegacyProfile(email?: string) {
+export function loadLegacyProfile(email: string) {
+  if (!email.trim()) return null;
   try {
     const saved = localStorage.getItem(PROFILE_KEY);
     if (!saved) return null;
@@ -199,7 +231,7 @@ export function loadLegacyProfile(email?: string) {
     const profile = parsed as Partial<UserProfile>;
     if (typeof profile.fullName !== "string" || typeof profile.email !== "string") return null;
     if (loadActiveAccount() || findLocalAccount(profile.email)) return null;
-    if (email && profile.email.trim().toLowerCase() !== email.trim().toLowerCase()) return null;
+    if (profile.email.trim().toLowerCase() !== email.trim().toLowerCase()) return null;
     return {
       fullName: profile.fullName,
       email: profile.email,

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { currentMonthKey, getBillOccurrences, getDaysOverdue, getDaysUntilDue, localDateKey } from "./data";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { authenticateLocalAccount, currentMonthKey, getBillOccurrences, getDaysOverdue, getDaysUntilDue, loadLegacyProfile, localDateKey, registerLocalAccount, updateLocalAccountPin } from "./data";
 import type { Bill } from "./types";
 
 const bill: Bill = {
@@ -12,6 +12,10 @@ const bill: Bill = {
   paid: false,
 };
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("local date helpers", () => {
   it("formats a date without UTC conversion", () => {
     const date = new Date(2026, 0, 9, 23, 30);
@@ -21,6 +25,49 @@ describe("local date helpers", () => {
   it("formats the current month as YYYY-MM", () => {
     const date = new Date(2026, 11, 25);
     expect(currentMonthKey(date)).toBe("2026-12");
+  });
+});
+
+describe("local account PIN updates", () => {
+  it("requires the current PIN and replaces its verifier with the new PIN", async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+    await registerLocalAccount("person@example.com", "1234", {
+      fullName: "Test User",
+      email: "person@example.com",
+      phone: "",
+    });
+
+    await expect(updateLocalAccountPin("0000", "5678")).resolves.toBe(false);
+    await expect(updateLocalAccountPin("1234", "5678")).resolves.toBe(true);
+    await expect(authenticateLocalAccount("person@example.com", "1234")).resolves.toBe(false);
+    await expect(authenticateLocalAccount("person@example.com", "5678")).resolves.toBe(true);
+  });
+
+  it("rejects a new PIN that is not exactly four digits", async () => {
+    await expect(updateLocalAccountPin("1234", "12a4")).rejects.toThrow("exactly four digits");
+  });
+});
+
+describe("legacy profile lookup", () => {
+  it("only returns a legacy profile for its entered email", () => {
+    const values = new Map<string, string>([[
+      "finora-profile",
+      JSON.stringify({ fullName: "Legacy User", email: "legacy@example.com", phone: "" }),
+    ]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+
+    expect(loadLegacyProfile("")).toBeNull();
+    expect(loadLegacyProfile("other@example.com")).toBeNull();
+    expect(loadLegacyProfile("LEGACY@example.com")?.fullName).toBe("Legacy User");
   });
 });
 

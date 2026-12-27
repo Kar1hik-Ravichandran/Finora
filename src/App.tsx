@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDownLeft, ArrowUpRight, Bell, BellRing, BriefcaseBusiness, Camera,
+  AlertTriangle,   ArrowDownLeft, ArrowUpRight, Bell, BellRing, BriefcaseBusiness, Camera,
   CalendarDays, Check, ChevronLeft, ChevronRight, CreditCard, Download, Ellipsis, FileText, Filter, History,
-  Goal, HandCoins, Heart, House, Info, LayoutDashboard, LogOut, Menu, Moon, PartyPopper, Pencil, Plus, Search, Settings, Upload,
+  Goal, HandCoins, Heart, House, Info, LayoutDashboard, LogOut, Mail, Menu, Moon, PartyPopper, Pencil, Plus, RotateCcw, Search, Send, Settings, Upload,
   ShieldCheck, Sparkles, Sun, Target, Trash2, TrendingUp, UserRound, Wallet, X, Zap,
 } from "lucide-react";
 import {
@@ -11,12 +11,12 @@ import {
 import {
   authenticateLocalAccount, categories, currentMonthKey, defaultSettings, findLocalAccount, formatDate, formatMoney, getBillOccurrences, getDaysOverdue, getDaysUntilDue, initialData,
   loadActiveAccount, loadData, loadLegacyProfile, loadProfile, loadReadNotifications, loadSettings,
-  localDateKey, logoutLocalAccount, registerLocalAccount, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings,
+  localDateKey, logoutLocalAccount, registerLocalAccount, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings, updateLocalAccountPin,
 } from "./data";
 import { decryptBackup, encryptBackup } from "./backup";
 import type { BackupContents, Bill, BillOccurrence, Budget, FinanceData, FinanceNotification, Goal as SavingsGoal, Transaction, UserProfile, UserSettings } from "./types";
 
-type Section = "Overview" | "Transactions" | "Budgets" | "Goals" | "Bills & subscriptions" | "Bill history" | "Reports" | "About";
+type Section = "Overview" | "Transactions" | "Budgets" | "Goals" | "Completed goals" | "Bills & subscriptions" | "Bill history" | "Reports" | "About" | "Contact";
 type Modal = "transaction" | "goal" | "bill" | "contribute" | "editSaved" | "budget" | "profile" | "settings" | "notifications" | "loveLetter" | "backupExport" | "backupRestore" | null;
 type Period = "Week" | "Month" | "Quarter" | "Year";
 type Confirmation = {
@@ -35,6 +35,7 @@ const navItems: { title: Section; icon: typeof LayoutDashboard }[] = [
   { title: "Bills & subscriptions", icon: CalendarDays },
   { title: "Reports", icon: FileText },
   { title: "About", icon: Info },
+  { title: "Contact", icon: Mail },
 ];
 const colors = ["#7188ec", "#29b786", "#f3a64a", "#8c6ce3", "#e66d78", "#50a9bc", "#a9b879", "#b58b70"];
 const now = new Date();
@@ -261,6 +262,11 @@ function App() {
     } catch {
       setFormError("Could not save your settings in this browser. Check available storage and try again.");
     }
+  };
+  const handlePinChange = async (currentPin: string, nextPin: string) => {
+    const updated = await updateLocalAccountPin(currentPin, nextPin);
+    if (updated) showNotice("4-digit PIN updated");
+    return updated;
   };
   const handleBackupRestore = (contents: BackupContents) => {
     setConfirmation({
@@ -489,7 +495,12 @@ function App() {
       return;
     }
     const goals = goalTarget ? data.goals.map((item) => item.id === goal.id ? goal : item) : [...data.goals, goal];
-    persist({ ...data, goals }, goalTarget ? "Goal updated" : "Goal created");
+    const reachedGoal = Boolean(goalTarget && goalTarget.saved < goalTarget.target && goal.saved >= goal.target);
+    const savedSuccessfully = persist({ ...data, goals }, reachedGoal ? "Goal reached!" : goalTarget ? "Goal updated" : "Goal created");
+    if (reachedGoal && savedSuccessfully) {
+      setGoalCelebration({ goalId: goal.id, key: ++goalCelebrationKeyRef.current });
+    }
+    if (savedSuccessfully && goal.saved < goal.target) setSection("Goals");
     setFormError("");
     setModal(null);
     setGoalTarget(null);
@@ -586,6 +597,7 @@ function App() {
     if (reachedGoal && savedSuccessfully) {
       setGoalCelebration({ goalId: goalTarget.id, key: ++goalCelebrationKeyRef.current });
     }
+    if (savedSuccessfully && amount < goalTarget.target) setSection("Goals");
     setFormError("");
     setModal(null);
     setGoalTarget(null);
@@ -666,18 +678,12 @@ function App() {
         <div className="workspace-label">WORKSPACE</div>
         <nav className="main-nav" aria-label="Main navigation">
           {navItems.map(({ title, icon: Icon }) => (
-            <button key={title} className={`nav-item ${section === title || title === "Bills & subscriptions" && section === "Bill history" ? "active" : ""}`} onClick={() => changeSection(title)}>
+            <button key={title} className={`nav-item ${section === title || title === "Goals" && section === "Completed goals" || title === "Bills & subscriptions" && section === "Bill history" ? "active" : ""}`} onClick={() => changeSection(title)}>
               <Icon size={18} strokeWidth={1.8} /><span>{title}</span>
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="sidebar-promo">
-            <div className="promo-icon"><Sparkles size={16} /></div>
-            <strong>Your money, in focus.</strong>
-            <span>Small steps make a big difference.</span>
-            <button onClick={() => changeSection("Reports")}>View insights <ArrowUpRight size={13} /></button>
-          </div>
           <button className="nav-item settings-link" onClick={() => openModal("settings")}><Settings size={18} /><span>Settings</span></button>
           <button className="nav-item logout-link" onClick={handleLogout}><LogOut size={18} /><span>Log out</span></button>
           <button className="profile profile-button" onClick={() => openModal("profile")} aria-label="View profile">
@@ -691,15 +697,15 @@ function App() {
           <button
             type="button"
             key={title}
-            className={section === title ? "active" : ""}
-            aria-current={section === title ? "page" : undefined}
+            className={section === title || title === "Goals" && section === "Completed goals" ? "active" : ""}
+            aria-current={section === title || title === "Goals" && section === "Completed goals" ? "page" : undefined}
             onClick={() => changeSection(title)}
           >
             <Icon size={20} strokeWidth={section === title ? 2.4 : 1.8} />
             <span>{title === "Bills & subscriptions" ? "Bills" : title}</span>
           </button>
         ))}
-        <button type="button" className={section === "Bills & subscriptions" || section === "Bill history" || section === "Reports" || section === "About" ? "active" : ""} onClick={() => setMobileNav(true)}>
+        <button type="button" className={section === "Bills & subscriptions" || section === "Bill history" || section === "Reports" || section === "About" || section === "Contact" ? "active" : ""} onClick={() => setMobileNav(true)}>
           <Menu size={20} strokeWidth={2} />
           <span>More</span>
         </button>
@@ -719,11 +725,12 @@ function App() {
           {section === "Overview" && <Overview data={data} profileName={profile?.fullName || "there"} income={income} expenses={expenses} balance={balance} saved={saved} budgetSpend={budgetSpend} budgetTotal={budgetTotal} categoryData={categoryData} chartData={chartData} period={period} setPeriod={setPeriod} changeSection={changeSection} addTransaction={openNewTransaction} markBillPaid={markBillPaid} />}
           {section === "Transactions" && <Transactions rows={filteredTransactions} filterType={filterType} setFilterType={setFilterType} addTransaction={openNewTransaction} editTransaction={(item) => { setEditing(item); openModal("transaction"); }} deleteTransaction={deleteTransaction} exportCsv={exportCsv} />}
           {section === "Budgets" && <Budgets data={data} monthTransactions={monthTransactions} persist={persist} onAdd={() => openModal("budget")} onDelete={deleteBudget} />}
-          {section === "Goals" && <Goals data={data} setData={persist} setGoalTarget={setGoalTarget} setModal={setModal} confirmDelete={askToConfirm} goalCelebration={goalCelebration} />}
+          {(section === "Goals" || section === "Completed goals") && <Goals data={data} setData={persist} setGoalTarget={setGoalTarget} setModal={setModal} confirmDelete={askToConfirm} goalCelebration={goalCelebration} changeSection={changeSection} showCompleted={section === "Completed goals"} />}
           {section === "Bills & subscriptions" && <Bills data={data} addBill={openNewBill} showHistory={() => changeSection("Bill history")} editBill={openEditBill} markBillPaid={markBillPaid} deleteBill={deleteBill} />}
           {section === "Bill history" && <BillHistory data={data} showBills={() => changeSection("Bills & subscriptions")} editBill={openEditBill} markBillPaid={markBillPaid} deleteBill={deleteBill} />}
           {section === "Reports" && <Reports categoryData={categoryData} chartData={chartData} period={period} setPeriod={setPeriod} income={income} expenses={expenses} exportCsv={exportCsv} />}
           {section === "About" && <About changeSection={changeSection} />}
+          {section === "Contact" && profile && <Contact profile={profile} />}
         </div>
       </main>
       {modal && <ModalDialog title={modal === "transaction" ? editing?.id ? "Edit transaction" : "Add transaction" : modal === "goal" ? goalTarget ? "Edit goal" : "Create a savings goal" : modal === "bill" ? billTarget ? "Edit recurring payment" : "Add a recurring bill" : modal === "contribute" ? `Add to ${goalTarget?.name}` : modal === "editSaved" ? `Edit saved amount for ${goalTarget?.name}` : modal === "budget" ? "Add a category budget" : modal === "profile" ? "Your profile" : modal === "settings" ? "Settings" : modal === "loveLetter" ? "Karthik - Love letter ❤️" : modal === "backupExport" ? "Create encrypted backup" : modal === "backupRestore" ? "Restore from backup" : "Notifications"} onClose={closeModal} className={modal === "notifications" ? "notification-modal" : modal === "loveLetter" ? "love-letter-modal" : modal === "backupExport" || modal === "backupRestore" ? "backup-modal" : ""}>
@@ -734,7 +741,7 @@ function App() {
         {modal === "editSaved" && <SavedAmountForm goal={goalTarget} onSubmit={editSavedAmount} onCancel={closeModal} error={formError} />}
         {modal === "budget" && <BudgetForm budgets={data.budgets} onSubmit={saveBudget} onCancel={closeModal} error={formError} />}
         {modal === "profile" && profile && <ProfileForm profile={profile} onSave={handleProfileSave} onCancel={closeModal} error={formError} />}
-        {modal === "settings" && <SettingsForm settings={settings} onSave={handleSettingsSave} onCancel={closeModal} onClearData={clearFinancialData} onExportBackup={() => setModal("backupExport")} onRestoreBackup={() => setModal("backupRestore")} error={formError} />}
+        {modal === "settings" && <SettingsForm settings={settings} onSave={handleSettingsSave} onCancel={closeModal} onClearData={clearFinancialData} onExportBackup={() => setModal("backupExport")} onRestoreBackup={() => setModal("backupRestore")} onChangePin={handlePinChange} error={formError} />}
         {modal === "backupExport" && <BackupForm mode="export" contents={{ financeData: data, profile, settings, readNotificationIds }} onCancel={closeModal} onRestore={handleBackupRestore} onExportComplete={() => { setModal(null); showNotice("Encrypted backup downloaded"); }} />}
         {modal === "backupRestore" && <BackupForm mode="restore" contents={{ financeData: data, profile, settings, readNotificationIds }} onCancel={closeModal} onRestore={handleBackupRestore} />}
         {modal === "notifications" && <NotificationsPanel items={notifications} readIds={readNotificationIds} onOpen={activateNotification} onReadAll={markAllNotificationsRead} onSettings={() => openModal("settings")} />}
@@ -778,6 +785,52 @@ function About({ changeSection }: { changeSection: (section: Section) => void })
   </>;
 }
 
+function Contact({ profile }: { profile: UserProfile }) {
+  const sendMessage = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const name = String(formData.get("name") ?? "").trim();
+    const email = String(formData.get("email") ?? "").trim();
+    const topic = String(formData.get("topic") ?? "Question");
+    const message = String(formData.get("message") ?? "").trim();
+    const subject = `[Finora] ${topic}`;
+    const body = `${message}\n\n---\nName: ${name}\nReply email: ${email}`;
+    const mailto = `mailto:kar1hik.ravichandran@gmail.com?${new URLSearchParams({ subject, body })}`;
+    window.location.href = mailto;
+  };
+
+  return <>
+    <PageHeading eyebrow="GET IN TOUCH" title="Contact" description="Questions, feedback, or suggestions? Send a message directly to Finora." />
+    <div className="contact-layout">
+      <section className="panel contact-form-panel">
+        <div className="contact-panel-heading"><div className="contact-panel-icon"><Mail size={19} /></div><div><h2>Send a message</h2><p>We'd be glad to hear from you.</p></div></div>
+        <form className="contact-form" onSubmit={sendMessage}>
+          <div className="form-grid">
+            <label className="form-label">Your name<input name="name" autoComplete="name" required maxLength={80} defaultValue={profile.fullName} /></label>
+            <label className="form-label">Your email<input name="email" type="email" autoComplete="email" required maxLength={254} defaultValue={profile.email} /></label>
+            <label className="form-label full-field">What is this about?<select name="topic" defaultValue="Question"><option>Question</option><option>Suggestion</option><option>Bug report</option><option>Other</option></select></label>
+          </div>
+          <label className="form-label">Message<textarea name="message" required minLength={10} maxLength={5000} rows={7} placeholder="Tell us how we can help..." /></label>
+          <div className="contact-form-footer"><p>Your default email app will open with this message. Finora does not attach your financial data.</p><button className="button button-primary" type="submit"><Send size={15} /> Continue to email</button></div>
+        </form>
+      </section>
+      <aside className="panel contact-details-panel">
+        <div className="contact-panel-heading"><div className="contact-panel-icon"><Mail size={19} /></div><div><h2>Contact by email</h2><p>Reach out directly for support or feedback.</p></div></div>
+        <span className="contact-detail-label">EMAIL ADDRESS</span>
+        <a className="contact-email-link" href="mailto:kar1hik.ravichandran@gmail.com">kar1hik.ravichandran@gmail.com</a>
+        <div className="contact-detail-divider" />
+        <h3>How we can help</h3>
+        <ul className="contact-help-list">
+          <li>Questions about using Finora</li>
+          <li>Ideas or suggestions for improvements</li>
+          <li>Reporting a problem or unexpected behavior</li>
+        </ul>
+        <div className="contact-privacy-note"><ShieldCheck size={16} /><span>Please avoid including passwords, PINs, or sensitive financial details in your email.</span></div>
+      </aside>
+    </div>
+  </>;
+}
+
 function Overview({ data, profileName, income, expenses, balance, saved, budgetSpend, budgetTotal, categoryData, chartData, period, setPeriod, changeSection, addTransaction, markBillPaid }: {
   profileName: string;
   data: FinanceData; income: number; expenses: number; balance: number; saved: number; budgetSpend: number; budgetTotal: number;
@@ -809,7 +862,7 @@ function Overview({ data, profileName, income, expenses, balance, saved, budgetS
       <section className="panel trend-panel">
         <div className="panel-heading"><div><h2>Cash flow</h2><p>Income vs. expenses over time</p></div><div className="segmented">{(["Week", "Month", "Quarter", "Year"] as Period[]).map((value) => <button key={value} className={period === value ? "selected" : ""} onClick={() => setPeriod(value)}>{value}</button>)}</div></div>
         <div className="chart-key"><span><i className="key-dot income-dot" /> Income</span><span><i className="key-dot expense-dot" /> Expenses</span></div>
-        <div className="cash-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData} margin={{ top: 12, right: 4, left: -18, bottom: 0 }}><defs><linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2dbb86" stopOpacity={0.17} /><stop offset="100%" stopColor="#2dbb86" stopOpacity={0} /></linearGradient><linearGradient id="expenseFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#8797eb" stopOpacity={0.15} /><stop offset="100%" stopColor="#8797eb" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 5" /><XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 13 }} dy={9} /><YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={(value) => value >= 1000 ? `${value / 1000}k` : value} /><Tooltip formatter={(value) => formatMoney(Number(value))} contentStyle={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10, color: "var(--text)" }} /><Area type="monotone" dataKey="income" name="Income" stroke="#29b786" strokeWidth={2.5} fill="url(#incomeFill)" activeDot={{ r: 4 }} /><Area type="monotone" dataKey="expenses" name="Expenses" stroke="#8898ed" strokeWidth={2.5} fill="url(#expenseFill)" activeDot={{ r: 4 }} /></AreaChart></ResponsiveContainer></div>
+        <div className="cash-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData} margin={{ top: 12, right: 4, left: -18, bottom: 0 }}><defs><linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2dbb86" stopOpacity={0.17} /><stop offset="100%" stopColor="#2dbb86" stopOpacity={0} /></linearGradient><linearGradient id="expenseFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#8797eb" stopOpacity={0.15} /><stop offset="100%" stopColor="#8797eb" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 5" /><XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} dy={9} /><YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 10 }} tickFormatter={(value) => value >= 1000 ? `${value / 1000}k` : value} /><Tooltip formatter={(value) => formatMoney(Number(value))} contentStyle={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10, color: "var(--text)" }} /><Area type="monotone" dataKey="income" name="Income" stroke="#29b786" strokeWidth={2.5} fill="url(#incomeFill)" activeDot={{ r: 4 }} /><Area type="monotone" dataKey="expenses" name="Expenses" stroke="#8898ed" strokeWidth={2.5} fill="url(#expenseFill)" activeDot={{ r: 4 }} /></AreaChart></ResponsiveContainer></div>
         <div className="chart-summary"><div><span>Net cash flow · selected period</span><strong className={selectedNet >= 0 ? "text-green" : "text-red"}>{formatMoney(selectedNet)}</strong></div><div className="chart-summary-note"><span className="trend-badge">{selectedNet >= 0 ? "Net positive" : "Net negative"}</span><span>Based on recorded transactions in the chart</span></div></div>
       </section>
       <section className="panel budget-panel">
@@ -825,7 +878,7 @@ function Overview({ data, profileName, income, expenses, balance, saved, budgetS
       </section>
       <section className="panel spending-panel">
         <div className="panel-heading"><div><h2>Spending breakdown</h2><p>Where your money went this month</p></div><button className="icon-btn small-icon-btn" onClick={() => changeSection("Reports")} aria-label="View spending report"><Ellipsis size={18} /></button></div>
-        {categoryData.length ? <div className="spending-content"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={categoryData} dataKey="value" nameKey="name" innerRadius="69%" outerRadius="92%" paddingAngle={3} stroke="none">{categoryData.map((item, index) => <Cell key={item.name} fill={colors[index % colors.length]} />)}</Pie><Tooltip formatter={(value) => formatMoney(Number(value))} contentStyle={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10 }} /></PieChart></ResponsiveContainer><div className="donut-center"><strong>{formatMoney(expenses, true)}</strong><span>Total spent</span></div></div><div className="category-legend">{categoryData.slice(0, 5).map((item, index) => <div key={item.name}><span><i className="category-dot" style={{ background: colors[index % colors.length] }} />{item.name}</span><strong>{formatMoney(item.value)}</strong></div>)}</div></div> : <EmptyState text="Add expenses to see your spending breakdown." />}
+        {categoryData.length ? <div className="spending-content"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={categoryData} dataKey="value" nameKey="name" innerRadius="74%" outerRadius="92%" paddingAngle={3} stroke="none">{categoryData.map((item, index) => <Cell key={item.name} fill={colors[index % colors.length]} />)}</Pie><Tooltip formatter={(value) => formatMoney(Number(value))} contentStyle={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10 }} /></PieChart></ResponsiveContainer><div className="donut-center"><strong>{formatMoney(expenses, true)}</strong><span>Total spent</span></div></div><div className="category-legend">{categoryData.slice(0, 5).map((item, index) => <div key={item.name}><span><i className="category-dot" style={{ background: colors[index % colors.length] }} />{item.name}</span><strong>{formatMoney(item.value)}</strong></div>)}</div></div> : <EmptyState text="Add expenses to see your spending breakdown." />}
       </section>
       <section className="panel recent-panel">
         <div className="panel-heading"><div><h2>Recent transactions</h2><p>Your latest money movements</p></div><button className="plain-link" onClick={() => changeSection("Transactions")}>See all <ArrowUpRight size={14} /></button></div>
@@ -955,24 +1008,110 @@ function Budgets({ data, monthTransactions, persist, onAdd, onDelete }: { data: 
     <div className="budget-cards">{data.budgets.map((budget, index) => {
       const spent = spentFor(budget.category);
       const percentage = budget.limit ? Math.round(spent / budget.limit * 100) : 0;
-      return <div className="panel category-budget-card" key={budget.category}><div className="category-budget-header"><div className="category-budget-icon" style={{ color: colors[index % colors.length], background: `${colors[index % colors.length]}18` }}><Wallet size={18} /></div><button className="icon-btn small-icon-btn" aria-label={`Remove ${budget.category} budget`} onClick={() => onDelete(budget.category)}><Trash2 size={16} /></button></div><h3>{budget.category}</h3><div className="category-budget-values"><strong>{formatMoney(spent)}</strong><span>of {formatMoney(budget.limit)}</span></div><div className="progress-track budget-progress"><span style={{ width: `${Math.min(percentage, 100)}%`, background: percentage >= 100 ? "#e76d75" : colors[index % colors.length] }} /></div><div className={`budget-status ${percentage >= 90 ? "status-alert" : ""}`}><span>{percentage}% used</span><span>{percentage >= 100 ? "Over budget" : `${formatMoney(Math.max(0, budget.limit - spent))} remaining`}</span></div><label className="limit-edit">Monthly limit <span><span>₹</span><input aria-label={`${budget.category} monthly limit`} type="number" defaultValue={budget.limit} onBlur={(event) => updateLimit(budget.category, event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /></span></label></div>;
+      const overBudget = spent > budget.limit;
+      const atLimit = spent >= budget.limit;
+      const amountOver = spent - budget.limit;
+      return <div className="panel category-budget-card" key={budget.category}><div className="category-budget-header"><div className="category-budget-icon" style={{ color: colors[index % colors.length], background: `${colors[index % colors.length]}18` }}><Wallet size={18} /></div><button className="icon-btn small-icon-btn" aria-label={`Remove ${budget.category} budget`} onClick={() => onDelete(budget.category)}><Trash2 size={16} /></button></div><h3>{budget.category}</h3><div className="category-budget-values"><strong>{formatMoney(spent)}</strong><span>of {formatMoney(budget.limit)}</span></div><div className="progress-track budget-progress"><span style={{ width: `${Math.min(percentage, 100)}%`, background: percentage >= 100 ? "#e76d75" : colors[index % colors.length] }} /></div><div className={`budget-status ${percentage >= 90 ? "status-alert" : ""}`}><span>{percentage}% used</span><span>{overBudget ? `${formatMoney(amountOver)} over budget` : atLimit ? "Budget limit reached" : `${formatMoney(Math.max(0, budget.limit - spent))} remaining`}</span></div>{atLimit && <div className="budget-overrun-warning" role="alert"><AlertTriangle size={14} aria-hidden="true" /><span>{overBudget ? <><strong>Budget exceeded by {formatMoney(amountOver)}.</strong> Review spending or adjust the monthly limit.</> : <><strong>You’ve reached your monthly budget limit.</strong> No budget remains; additional spending will exceed it.</>}</span></div>}<label className="limit-edit">Monthly limit <span><span>₹</span><input aria-label={`${budget.category} monthly limit`} type="number" defaultValue={budget.limit} onBlur={(event) => updateLimit(budget.category, event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /></span></label></div>;
     })}</div>
   </>;
 }
 
-function Goals({ data, setData, setGoalTarget, setModal, confirmDelete, goalCelebration }: { data: FinanceData; setData: (data: FinanceData, message?: string) => void; setGoalTarget: (goal: SavingsGoal | null) => void; setModal: (modal: Modal) => void; confirmDelete: (title: string, message: string, confirmLabel: string, onConfirm: () => void) => void; goalCelebration: { goalId: string; key: number } | null }) {
+function Goals({ data, setData, setGoalTarget, setModal, confirmDelete, goalCelebration, changeSection, showCompleted }: {
+  data: FinanceData;
+  setData: (data: FinanceData, message?: string) => void;
+  setGoalTarget: (goal: SavingsGoal | null) => void;
+  setModal: (modal: Modal) => void;
+  confirmDelete: (title: string, message: string, confirmLabel: string, onConfirm: () => void) => void;
+  goalCelebration: { goalId: string; key: number } | null;
+  changeSection: (section: Section) => void;
+  showCompleted: boolean;
+}) {
+  const activeGoals = data.goals.filter((goal) => goal.saved < goal.target);
+  const completedGoals = data.goals.filter((goal) => goal.saved >= goal.target);
+  const visibleGoals = showCompleted ? completedGoals : activeGoals;
+  const celebratedGoal = goalCelebration && completedGoals.find((goal) => goal.id === goalCelebration.goalId);
+
   return <>
-    <PageHeading eyebrow="SAVE FOR WHAT MATTERS" title="Savings goals" description="Big things start with small, steady steps." action={<button className="button button-primary" onClick={() => { setGoalTarget(null); setModal("goal"); }}><Plus size={16} /> New goal</button>} />
-    <div className="goals-summary"><div className="panel"><div className="goal-summary-icon"><Target size={19} /></div><span>Total saved toward goals</span><strong>{formatMoney(data.goals.reduce((sum, goal) => sum + goal.saved, 0))}</strong></div><div className="panel"><div className="goal-summary-icon teal"><TrendingUp size={19} /></div><span>Combined target</span><strong>{formatMoney(data.goals.reduce((sum, goal) => sum + goal.target, 0))}</strong></div><div className="panel"><div className="goal-summary-icon gold"><Goal size={19} /></div><span>Active goals</span><strong>{data.goals.length}</strong></div></div>
-    <div className="goals-grid">{data.goals.map((goal, index) => {
-      const percentage = Math.min(Math.round(goal.saved / goal.target * 100), 100);
-      const remaining = Math.max(goal.target - goal.saved, 0);
-      const months = Math.max(1, Math.ceil((new Date(`${goal.due}T00:00:00`).getTime() - Date.now()) / (30 * 86400000)));
-      const completed = goal.saved >= goal.target;
-      const celebrating = goalCelebration?.goalId === goal.id;
-      return <div className="panel goal-card" key={goal.id}><div className="goal-card-top"><div className={`goal-large-icon goal-color-${index % 3}`}>{index % 3 === 0 ? <ShieldCheck size={21} /> : index % 3 === 1 ? <Zap size={21} /> : <BriefcaseBusiness size={21} />}</div><button className="icon-btn small-icon-btn" aria-label={`Delete ${goal.name}`} onClick={() => confirmDelete("Delete this goal?", `${goal.name} and its saved progress will be removed.`, "Delete goal", () => setData({ ...data, goals: data.goals.filter((item) => item.id !== goal.id) }, "Goal deleted"))}><Trash2 size={16} /></button></div><h3>{goal.name}</h3><p className="goal-date"><CalendarDays size={14} /> Target date {formatDate(goal.due)}</p><div className="goal-amounts"><strong>{formatMoney(goal.saved)}</strong><span>of {formatMoney(goal.target)}</span><button className="goal-saved-edit" title="Edit saved amount" aria-label={`Edit saved amount for ${goal.name}`} onClick={() => { setGoalTarget(goal); setModal("editSaved"); }}><Pencil size={12} /></button></div><div className="progress-track goal-progress"><span style={{ width: `${percentage}%`, background: colors[index % colors.length] }} /></div><div className="goal-percent">{percentage}% complete <span>{formatMoney(remaining)} to go</span></div><div key={celebrating ? goalCelebration.key : undefined} role={completed ? "status" : undefined} className={`goal-projection ${completed ? "goal-complete" : ""} ${celebrating ? "goal-celebrating" : ""}`}>{completed ? <><PartyPopper size={15} /><span><strong>Goal reached!</strong> You made it happen.</span></> : <><Sparkles size={15} /><span>Save <strong>{formatMoney(Math.ceil(remaining / months))}/mo</strong> to stay on track</span></>}{celebrating && <span className="goal-confetti" aria-hidden="true">{Array.from({ length: 12 }, (_, piece) => <span key={piece} />)}</span>}</div><div className="goal-actions"><button className="button button-primary" onClick={() => { setGoalTarget(goal); setModal("contribute"); }}><Plus size={15} /> Add money</button><button className="button button-outline" onClick={() => { setGoalTarget(goal); setModal("goal"); }}>Edit goal</button></div></div>;
-    })}</div>
+    <PageHeading
+      eyebrow={showCompleted ? "GOALS YOU'VE REACHED" : "SAVE FOR WHAT MATTERS"}
+      title={showCompleted ? "Completed goals" : "Savings goals"}
+      description={showCompleted ? "Your achieved savings goals are kept here." : "Big things start with small, steady steps."}
+      action={showCompleted
+        ? <button className="button button-outline" onClick={() => changeSection("Goals")}><ChevronLeft size={16} /> Active goals</button>
+        : <button className="button button-primary" onClick={() => { setGoalTarget(null); setModal("goal"); }}><Plus size={16} /> New goal</button>}
+    />
+    {!showCompleted && celebratedGoal && <div key={goalCelebration?.key} className="panel goal-completion-alert" role="status">
+      <PartyPopper size={16} />
+      <span><strong>Goal reached!</strong> {celebratedGoal.name} has moved to completed goals.</span>
+      <button className="plain-link" onClick={() => changeSection("Completed goals")}>View completed <ArrowUpRight size={13} /></button>
+      <span className="goal-confetti" aria-hidden="true">{Array.from({ length: 12 }, (_, piece) => <span key={piece} />)}</span>
+    </div>}
+    <div className="goals-summary">
+      <div className="panel"><div className="goal-summary-icon"><Target size={19} /></div><span>{showCompleted ? "Saved toward completed goals" : "Total saved toward active goals"}</span><strong>{formatMoney(visibleGoals.reduce((sum, goal) => sum + goal.saved, 0))}</strong></div>
+      <div className="panel"><div className="goal-summary-icon teal"><TrendingUp size={19} /></div><span>{showCompleted ? "Completed target total" : "Combined target"}</span><strong>{formatMoney(visibleGoals.reduce((sum, goal) => sum + goal.target, 0))}</strong></div>
+      <div className="panel"><div className="goal-summary-icon gold"><Goal size={19} /></div><span>{showCompleted ? "Completed goals" : "Active goals"}</span><strong>{visibleGoals.length}</strong></div>
+    </div>
+    {!showCompleted && <div className="goal-history-link">
+      <div><strong>Completed goals</strong><span>Review goals you’ve reached</span></div>
+      <button className="plain-link" onClick={() => changeSection("Completed goals")}>View completed ({completedGoals.length}) <ArrowUpRight size={13} /></button>
+    </div>}
+    {visibleGoals.length
+      ? <div className={`goals-grid ${showCompleted ? "completed-goals-grid" : ""}`}>{visibleGoals.map((goal, index) => <GoalCard
+        key={goal.id}
+        goal={goal}
+        index={index}
+        data={data}
+        setData={setData}
+        setGoalTarget={setGoalTarget}
+        setModal={setModal}
+        confirmDelete={confirmDelete}
+        goalCelebration={goalCelebration}
+        showCompleted={showCompleted}
+      />)}</div>
+      : <EmptyState text={showCompleted ? "No completed goals yet. Goals will appear here once they reach their target." : "No active goals. Create a goal or review your completed goals."} />}
   </>;
+}
+
+function GoalCard({ goal, index, data, setData, setGoalTarget, setModal, confirmDelete, goalCelebration, showCompleted }: {
+  goal: SavingsGoal;
+  index: number;
+  data: FinanceData;
+  setData: (data: FinanceData, message?: string) => void;
+  setGoalTarget: (goal: SavingsGoal | null) => void;
+  setModal: (modal: Modal) => void;
+  confirmDelete: (title: string, message: string, confirmLabel: string, onConfirm: () => void) => void;
+  goalCelebration: { goalId: string; key: number } | null;
+  showCompleted: boolean;
+}) {
+  const percentage = Math.min(Math.round(goal.saved / goal.target * 100), 100);
+  const remaining = Math.max(goal.target - goal.saved, 0);
+  const months = Math.max(1, Math.ceil((new Date(`${goal.due}T00:00:00`).getTime() - Date.now()) / (30 * 86400000)));
+  const completed = goal.saved >= goal.target;
+  const celebrating = goalCelebration?.goalId === goal.id;
+
+  return <div className="panel goal-card">
+    <div className="goal-card-top">
+      <div className={`goal-large-icon goal-color-${index % 3}`}>{index % 3 === 0 ? <ShieldCheck size={21} /> : index % 3 === 1 ? <Zap size={21} /> : <BriefcaseBusiness size={21} />}</div>
+      <button className="icon-btn small-icon-btn" aria-label={`Delete ${goal.name}`} onClick={() => confirmDelete("Delete this goal?", `${goal.name} and its saved progress will be removed.`, "Delete goal", () => setData({ ...data, goals: data.goals.filter((item) => item.id !== goal.id) }, "Goal deleted"))}><Trash2 size={16} /></button>
+    </div>
+    <h3>{goal.name}</h3>
+    <p className="goal-date"><CalendarDays size={14} /> Target date {formatDate(goal.due)}</p>
+    <div className="goal-amounts">
+      <strong>{formatMoney(goal.saved)}</strong>
+      <span>of {formatMoney(goal.target)}</span>
+      <button className="goal-saved-edit" title="Edit saved amount" aria-label={`Edit saved amount for ${goal.name}`} onClick={() => { setGoalTarget(goal); setModal("editSaved"); }}><Pencil size={12} /></button>
+    </div>
+    <div className="progress-track goal-progress"><span style={{ width: `${percentage}%`, background: colors[index % colors.length] }} /></div>
+    <div className="goal-percent">{percentage}% complete <span>{formatMoney(remaining)} to go</span></div>
+    <div key={celebrating ? goalCelebration.key : undefined} role={completed ? "status" : undefined} className={`goal-projection ${completed ? "goal-complete" : ""} ${celebrating ? "goal-celebrating" : ""}`}>
+      {completed ? <><PartyPopper size={15} /><span><strong>Goal reached!</strong> You made it happen.</span></> : <><Sparkles size={15} /><span>Save <strong>{formatMoney(Math.ceil(remaining / months))}/mo</strong> to stay on track</span></>}
+      {celebrating && <span className="goal-confetti" aria-hidden="true">{Array.from({ length: 12 }, (_, piece) => <span key={piece} />)}</span>}
+    </div>
+    <div className="goal-actions">
+      {!showCompleted && <button className="button button-primary" onClick={() => { setGoalTarget(goal); setModal("contribute"); }}><Plus size={15} /> Add money</button>}
+      <button className="button button-outline" onClick={() => { setGoalTarget(goal); setModal("goal"); }}>Edit goal</button>
+    </div>
+  </div>;
 }
 
 type BillOccurrenceRow = { bill: Bill; occurrence: BillOccurrence };
@@ -1003,9 +1142,11 @@ function BillOccurrenceList({ rows, editBill, markBillPaid, deleteBill }: {
       <div className="bill-main"><strong>{bill.name}</strong><span>{bill.category} · {bill.frequency}</span><span className={`mobile-bill-status ${statusClass}`}>{status}</span></div>
       <strong className="bill-item-amount">{formatMoney(bill.amount)}</strong>
       <span className={`bill-status ${statusClass}`}>{status}</span>
-      {isLatest && <button className="icon-btn small-icon-btn" title={`Edit ${bill.name}`} aria-label={`Edit ${bill.name}`} onClick={() => editBill(bill)}><Pencil size={15} /></button>}
-      <button className={`button ${occurrence.paid ? "button-outline" : "button-primary"} bill-action`} onClick={() => markBillPaid(bill, occurrence.due)}>{occurrence.paid ? "Undo" : "Mark paid"}</button>
-      {isLatest && <button className="icon-btn small-icon-btn delete-bill" title={`Delete ${bill.name}`} aria-label={`Delete ${bill.name}`} onClick={() => deleteBill(bill.id)}><Trash2 size={15} /></button>}
+      <div className="bill-row-actions">
+        {isLatest && <button className="icon-btn small-icon-btn" title={`Edit ${bill.name}`} aria-label={`Edit ${bill.name}`} onClick={() => editBill(bill)}><Pencil size={15} /></button>}
+        <button className={`icon-btn small-icon-btn bill-action-icon ${occurrence.paid ? "bill-action-undo" : ""}`} type="button" title={occurrence.paid ? "Undo mark paid" : "Mark paid"} aria-label={occurrence.paid ? `Undo mark paid for ${bill.name}` : `Mark ${bill.name} paid`} onClick={() => markBillPaid(bill, occurrence.due)}>{occurrence.paid ? <RotateCcw size={15} /> : <Check size={16} />}</button>
+        {isLatest && <button className="icon-btn small-icon-btn delete-bill" title={`Delete ${bill.name}`} aria-label={`Delete ${bill.name}`} onClick={() => deleteBill(bill.id)}><Trash2 size={15} /></button>}
+      </div>
     </div>;
   })}</div>;
 }
@@ -1056,7 +1197,7 @@ function Reports({ categoryData, chartData, period, setPeriod, income, expenses,
   return <>
     <PageHeading eyebrow="YOUR FINANCIAL PICTURE" title="Reports & insights" description="Understand your habits and spot the trends." action={<button className="button button-outline" onClick={exportCsv}><Download size={16} /> Export report</button>} />
     <div className="report-stat-grid"><div className="panel report-stat"><span>Income this month</span><strong className="text-green">{formatMoney(income)}</strong><small>Recorded income</small></div><div className="panel report-stat"><span>Expenses this month</span><strong>{formatMoney(expenses)}</strong><small>Recorded expenses</small></div><div className="panel report-stat"><span>Net savings this month</span><strong className={income - expenses >= 0 ? "text-green" : "text-red"}>{formatMoney(income - expenses)}</strong><small>{income - expenses >= 0 ? "You're spending within your means" : "Expenses are higher than income"}</small></div></div>
-    <div className="reports-grid"><section className="panel report-chart-panel"><div className="panel-heading"><div><h2>Income & expenses</h2><p>Compare your cash flow over time</p></div><div className="segmented">{(["Week", "Month", "Quarter", "Year"] as Period[]).map((value) => <button key={value} className={period === value ? "selected" : ""} onClick={() => setPeriod(value)}>{value}</button>)}</div></div><div className="report-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData} margin={{ top: 12, right: 4, left: -18, bottom: 0 }}><CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 5" /><XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 13 }} dy={9} /><YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={(value) => value >= 1000 ? `${value / 1000}k` : value} /><Tooltip formatter={(value) => formatMoney(Number(value))} /><Area type="monotone" dataKey="income" name="Income" stroke="#29b786" strokeWidth={2.5} fill="#29b78622" /><Area type="monotone" dataKey="expenses" name="Expenses" stroke="#8898ed" strokeWidth={2.5} fill="#8898ed22" /></AreaChart></ResponsiveContainer></div></section>
+    <div className="reports-grid"><section className="panel report-chart-panel"><div className="panel-heading"><div><h2>Income & expenses</h2><p>Compare your cash flow over time</p></div><div className="segmented">{(["Week", "Month", "Quarter", "Year"] as Period[]).map((value) => <button key={value} className={period === value ? "selected" : ""} onClick={() => setPeriod(value)}>{value}</button>)}</div></div><div className="report-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData} margin={{ top: 12, right: 4, left: -18, bottom: 0 }}><CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 5" /><XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} dy={9} /><YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 10 }} tickFormatter={(value) => value >= 1000 ? `${value / 1000}k` : value} /><Tooltip formatter={(value) => formatMoney(Number(value))} /><Area type="monotone" dataKey="income" name="Income" stroke="#29b786" strokeWidth={2.5} fill="#29b78622" /><Area type="monotone" dataKey="expenses" name="Expenses" stroke="#8898ed" strokeWidth={2.5} fill="#8898ed22" /></AreaChart></ResponsiveContainer></div></section>
       <section className="panel report-category-panel"><div className="panel-heading"><div><h2>Top spending categories</h2><p>Expense distribution this month</p></div></div>{categoryData.length ? <div className="report-category-list">{categoryData.map((item, index) => <div className="report-category-row" key={item.name}><div><i className="category-dot" style={{ background: colors[index % colors.length] }} /><span>{item.name}</span></div><div className="report-category-amount"><strong>{formatMoney(item.value)}</strong><span>{expenses ? Math.round(item.value / expenses * 100) : 0}%</span></div></div>)}</div> : <EmptyState text="Your category insights will show here." />}</section></div>
     <div className="info-note"><Sparkles size={17} /><span><strong>Insights use your recorded data.</strong> This workspace does not use AI or connect to financial institutions; no figures are estimated from outside your entries.</span></div>
   </>;
@@ -1281,12 +1422,61 @@ function BackupForm({ mode, contents, onCancel, onRestore, onExportComplete }: {
   </form>;
 }
 
-function SettingsForm({ settings, onSave, onCancel, onClearData, onExportBackup, onRestoreBackup, error }: { settings: UserSettings; onSave: (settings: UserSettings) => void; onCancel: () => void; onClearData: () => void; onExportBackup: () => void; onRestoreBackup: () => void; error: string }) {
+function SettingsForm({ settings, onSave, onCancel, onClearData, onExportBackup, onRestoreBackup, onChangePin, error }: { settings: UserSettings; onSave: (settings: UserSettings) => void; onCancel: () => void; onClearData: () => void; onExportBackup: () => void; onRestoreBackup: () => void; onChangePin: (currentPin: string, nextPin: string) => Promise<boolean>; error: string }) {
   const [draft, setDraft] = useState<UserSettings>(settings || defaultSettings);
+  const [pinEditorOpen, setPinEditorOpen] = useState(false);
+  const [currentPin, setCurrentPin] = useState("");
+  const [nextPin, setNextPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+  const updatePin = async () => {
+    setPinError("");
+    if (!/^\d{4}$/.test(currentPin)) {
+      setPinError("Enter your current four-digit PIN.");
+      return;
+    }
+    if (!/^\d{4}$/.test(nextPin)) {
+      setPinError("Your new PIN must contain exactly four digits.");
+      return;
+    }
+    if (nextPin !== confirmPin) {
+      setPinError("The new PINs do not match.");
+      return;
+    }
+    if (nextPin === currentPin) {
+      setPinError("Choose a PIN different from your current one.");
+      return;
+    }
+
+    setPinBusy(true);
+    try {
+      if (!await onChangePin(currentPin, nextPin)) {
+        setPinError("Your current PIN is incorrect.");
+        return;
+      }
+      setCurrentPin("");
+      setNextPin("");
+      setConfirmPin("");
+      setPinEditorOpen(false);
+    } catch (pinUpdateError) {
+      setPinError(pinUpdateError instanceof Error ? pinUpdateError.message : "Could not update your PIN.");
+    } finally {
+      setPinBusy(false);
+    }
+  };
   return <form className="modal-form settings-form" onSubmit={(event) => { event.preventDefault(); onSave(draft); }}>
     <label className="form-label">Appearance<select value={draft.theme} onChange={(event) => setDraft({ ...draft, theme: event.currentTarget.value as UserSettings["theme"] })}><option value="light">Light mode</option><option value="dark">Dark mode</option></select></label>
     <div className="settings-group"><strong>In-app notifications</strong><label className="setting-toggle"><span><BellRing size={16} /><span><b>Bill reminders</b><small>Show bills due within the next seven days</small></span></span><input type="checkbox" checked={draft.billReminders} onChange={(event) => setDraft({ ...draft, billReminders: event.currentTarget.checked })} /></label><label className="setting-toggle"><span><Wallet size={16} /><span><b>Budget alerts</b><small>Alert at 75%, 90%, and 100% of a category limit</small></span></span><input type="checkbox" checked={draft.budgetAlerts} onChange={(event) => setDraft({ ...draft, budgetAlerts: event.currentTarget.checked })} /></label></div>
     <p className="settings-note">These preferences are saved in this browser. Finora does not send push or email notifications.</p>
+    <div className="settings-security-zone"><div><strong>Security</strong><p>Change the PIN used to open this local account. Your current PIN is required.</p></div><button className="button button-outline" type="button" onClick={() => { setPinEditorOpen(!pinEditorOpen); setPinError(""); }} aria-expanded={pinEditorOpen}>Reset 4-digit PIN</button></div>
+    {pinEditorOpen && <div className="settings-pin-fields" onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}>
+      <label className="form-label">Current PIN<input type="password" inputMode="numeric" autoComplete="current-password" maxLength={4} value={currentPin} onChange={(event) => setCurrentPin(event.currentTarget.value.replace(/\D/g, "").slice(0, 4))} /></label>
+      <label className="form-label">New PIN<input type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} value={nextPin} onChange={(event) => setNextPin(event.currentTarget.value.replace(/\D/g, "").slice(0, 4))} /></label>
+      <label className="form-label">Confirm new PIN<input type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} value={confirmPin} onChange={(event) => setConfirmPin(event.currentTarget.value.replace(/\D/g, "").slice(0, 4))} /></label>
+      {pinError && <p className="settings-pin-error" role="alert">{pinError}</p>}
+      <button className="button button-primary" type="button" onClick={() => void updatePin()} disabled={pinBusy}>{pinBusy ? "Updating…" : "Update PIN"}</button>
+    </div>}
     <div className="settings-backup-zone"><div><strong>Backup & restore</strong><p>Export an encrypted copy or restore your data on this device.</p></div><div className="settings-backup-actions"><button className="button button-outline" type="button" onClick={onExportBackup}><Download size={14} /> Export</button><button className="button button-outline" type="button" onClick={onRestoreBackup}><Upload size={14} /> Restore</button></div></div>
     <p className="settings-note backup-scope-note">Encrypted with a passphrase you choose. Your passphrase is never saved; a forgotten passphrase cannot be recovered.</p>
     <div className="settings-danger-zone"><div><strong>Financial data</strong><p>Remove transactions, budgets, goals, and bills from this browser. Your profile and preferences stay saved.</p></div><button className="button button-danger-outline" type="button" onClick={onClearData}><Trash2 size={14} />Clear financial data</button></div>
