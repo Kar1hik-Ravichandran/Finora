@@ -534,7 +534,7 @@ function App() {
   const deleteTransaction = (id: string) => {
     const transaction = data.transactions.find((item) => item.id === id);
     if (!transaction) return;
-    askToConfirm("Delete transaction?", `“${transaction.name}” will be permanently removed from this device.`, "Delete transaction", () => {
+    askToConfirm("Delete transaction?", `“${transaction.name}” will be permanently removed from this device.`, "Delete", () => {
       persist({ ...data, transactions: data.transactions.filter((item) => item.id !== id) }, "Transaction deleted");
     });
   };
@@ -1116,7 +1116,7 @@ function LoveLetter() {
 
 function ConfirmDialog({ confirmation, onCancel, onConfirm }: { confirmation: Confirmation; onCancel: () => void; onConfirm: () => void }) {
   const Icon = confirmation.icon || Trash2;
-  return <ModalDialog title={confirmation.title} onClose={onCancel} className="confirmation-modal"><div className="confirm-content"><div className="confirm-icon"><Icon size={20} /></div><p>{confirmation.message}</p><div className="modal-actions"><button className="button button-outline" onClick={onCancel}>Cancel</button><button className="button button-danger" onClick={onConfirm}>{confirmation.confirmLabel}</button></div></div></ModalDialog>;
+  return <ModalDialog title={confirmation.title} onClose={onCancel} className="confirmation-modal"><div className="confirm-content"><div className="confirm-icon"><Icon size={24} /></div><p>{confirmation.message}</p><div className="modal-actions"><button type="button" className="button button-outline" onClick={onCancel}>Cancel</button><button type="button" className="button button-danger" onClick={onConfirm}>{confirmation.confirmLabel}</button></div></div></ModalDialog>;
 }
 
 function AuthScreen({ onContinue, error, dark }: {

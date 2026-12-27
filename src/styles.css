@@ -473,10 +473,11 @@ h1, h2, h3, p { margin-top: 0; }
 .dark .love-letter-seal { border-color: #704152; background: #422d39; }
 .dark .notification-icon.love-letter-icon { color: #f0a2b8; background: #402b38; }
 .confirmation-modal { width: min(100%, 400px); }
-.confirm-content { padding: 21px; }
-.confirm-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 11px; color: #cb5260; background: #fff0f1; }
-.confirm-content > p { margin: 14px 0 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
-.confirm-content .modal-actions { margin-top: 18px; }
+.confirm-content { padding: 21px; text-align: center; }
+.confirm-icon { width: 48px; height: 48px; margin: 0 auto 13px; display: grid; place-items: center; border-radius: 12px; color: #cb5260; background: #fff0f1; }
+.confirm-content > p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.confirm-content .modal-actions { gap: 9px; }
+.confirm-content .modal-actions .button { flex: 1; }
 
 @media (prefers-reduced-motion: reduce) {
   .love-letter,
@@ -616,6 +617,9 @@ h1, h2, h3, p { margin-top: 0; }
   .onboarding-layout { grid-template-columns: 1fr; gap: 28px; padding: 42px 0; }
   .onboarding-copy h1 { font-size: 34px; }
   .onboarding-card { padding: 18px; }
+  .confirmation-modal .modal-header h2 { font-size: 17px; }
+  .confirmation-modal .confirm-content > p { font-size: 14px; }
+  .confirmation-modal .modal-actions .button { min-height: 40px; padding: 0 14px; font-size: 13px; }
 }
 @media (max-width: 460px) {
   .topbar { gap: 8px; }
@@ -657,31 +661,37 @@ h1, h2, h3, p { margin-top: 0; }
   .transactions-table th:nth-child(2),
   .transactions-table th:nth-child(3),
   .transactions-table th:nth-child(4),
-  .transactions-table th:nth-child(6),
   .transactions-table td:nth-child(2),
   .transactions-table td:nth-child(3),
-  .transactions-table td:nth-child(4),
-  .transactions-table td:nth-child(6) {
+  .transactions-table td:nth-child(4) {
     display: none;
   }
+  .transactions-table th:nth-child(6) { display: none; }
   .transactions-table th:first-child,
   .transactions-table td:first-child {
-    width: 68%;
+    width: 54%;
   }
   .transactions-table th:nth-child(5),
   .transactions-table td:nth-child(5) {
-    width: 32%;
+    width: 26%;
     text-align: right;
+  }
+  .transactions-table td:nth-child(6) {
+    width: 20%;
+    padding-left: 0;
   }
   .transactions-table th,
   .transactions-table td {
     padding-right: 10px;
   }
+  .transactions-table td:nth-child(6) { padding-right: 4px; }
+  .row-actions { gap: 0; opacity: 1; }
+  .row-actions button { width: 24px; }
   .bill-calendar { width: 32px; height: 36px; }
   .bill-item-amount { min-width: 48px; font-size: 9px !important; }
   .bill-action { font-size: 7.5px; }
   .delete-bill { display: none; }
   .form-grid { grid-template-columns: 1fr; gap: 0; }
   .full-field { grid-column: auto; }
-  .modal { max-height: 94vh; }
+  .modal { max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); }
 }
