@@ -814,19 +814,6 @@ function Contact({ profile }: { profile: UserProfile }) {
           <div className="contact-form-footer"><p>Your default email app will open with this message. Finora does not attach your financial data.</p><button className="button button-primary" type="submit"><Send size={15} /> Continue to email</button></div>
         </form>
       </section>
-      <aside className="panel contact-details-panel">
-        <div className="contact-panel-heading"><div className="contact-panel-icon"><Mail size={19} /></div><div><h2>Contact by email</h2><p>Reach out directly for support or feedback.</p></div></div>
-        <span className="contact-detail-label">EMAIL ADDRESS</span>
-        <a className="contact-email-link" href="mailto:kar1hik.ravichandran@gmail.com">kar1hik.ravichandran@gmail.com</a>
-        <div className="contact-detail-divider" />
-        <h3>How we can help</h3>
-        <ul className="contact-help-list">
-          <li>Questions about using Finora</li>
-          <li>Ideas or suggestions for improvements</li>
-          <li>Reporting a problem or unexpected behavior</li>
-        </ul>
-        <div className="contact-privacy-note"><ShieldCheck size={16} /><span>Please avoid including passwords, PINs, or sensitive financial details in your email.</span></div>
-      </aside>
     </div>
   </>;
 }
