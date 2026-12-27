@@ -8,8 +8,70 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>Finora — Personal Finance</title>
+    <style>
+      html, body { min-height: 100%; margin: 0; }
+      #startup-splash {
+        position: fixed;
+        z-index: 9999;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: #152341;
+        background: #fff;
+        transition: opacity .24s ease;
+      }
+      #startup-splash.startup-splash-hidden { opacity: 0; pointer-events: none; }
+      html.startup-dark #startup-splash {
+        color: #e6ebf4;
+        background: #111827;
+      }
+      .startup-splash-brand {
+        display: grid;
+        justify-items: center;
+        gap: 18px;
+        font: 750 34px/1 "Segoe UI", sans-serif;
+        letter-spacing: -1.5px;
+      }
+      .startup-splash-mark {
+        width: 62px;
+        height: 62px;
+        display: grid;
+        place-items: center;
+        border: 1px solid #d5ffec;
+        border-radius: 18px;
+        background: linear-gradient(145deg, #c8f7e3, #8de2bd);
+        box-shadow: inset 0 1px #ffffffb3, 0 8px 24px #080f1c1a;
+      }
+      .startup-splash-mark svg { width: 42px; height: 42px; }
+      .startup-splash-wordmark span { color: #137a5b; }
+      html.startup-dark .startup-splash-wordmark span { color: #8fe1be; }
+      @media (prefers-reduced-motion: reduce) {
+        #startup-splash { transition-duration: .01ms; }
+      }
+    </style>
+    <script>
+      try {
+        const account = localStorage.getItem("finora-active-account");
+        const settingsKey = account ? `finora-settings:${encodeURIComponent(account)}` : "finora-settings";
+        const settings = JSON.parse(localStorage.getItem(settingsKey) || "null");
+        if (settings?.theme === "dark") document.documentElement.classList.add("startup-dark");
+      } catch {
+        // Continue with the light splash if browser storage is unavailable.
+      }
+    </script>
   </head>
   <body>
+    <div id="startup-splash" role="status" aria-label="Loading Finora">
+      <div class="startup-splash-brand">
+        <div class="startup-splash-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" fill="none">
+            <path d="M11 28v-7m8 7V17m8 11V11" stroke="#17334A" stroke-width="2.8" stroke-linecap="round" />
+            <path d="m10 17 7-5 6 2 8-7m0 0h-5m5 0v5" stroke="#137A5B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div class="startup-splash-wordmark">Finora<span>.</span></div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

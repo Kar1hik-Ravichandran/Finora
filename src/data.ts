@@ -1,4 +1,4 @@
-import type { BackupContents, FinanceData, UserProfile, UserSettings } from "./types";
+import type { BackupContents, Bill, BillOccurrence, FinanceData, UserProfile, UserSettings } from "./types";
 
 const FINANCE_KEY = "finora-finance-data";
 const LEGACY_FINANCE_KEY = "paisa-finance-data";
@@ -28,6 +28,53 @@ export function localDateKey(date = new Date()) {
 
 export function currentMonthKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function billOccurrenceDate(baseDue: string, frequency: string, interval: number): string | null {
+  const base = new Date(`${baseDue}T00:00:00`);
+  if (Number.isNaN(base.getTime())) return null;
+  if (interval === 0) return baseDue;
+
+  if (frequency === "Weekly") {
+    base.setDate(base.getDate() + interval * 7);
+    return Number.isNaN(base.getTime()) ? null : localDateKey(base);
+  }
+
+  const monthStep = frequency === "Monthly" ? 1 : frequency === "Quarterly" ? 3 : frequency === "Yearly" ? 12 : 0;
+  if (!monthStep) return null;
+  const targetMonth = new Date(base.getFullYear(), base.getMonth() + monthStep * interval, 1);
+  if (Number.isNaN(targetMonth.getTime())) return null;
+  const lastDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate();
+  targetMonth.setDate(Math.min(base.getDate(), lastDay));
+  return localDateKey(targetMonth);
+}
+
+export function getBillOccurrences(bill: Bill): BillOccurrence[] {
+  const savedOccurrences = bill.occurrences ?? [{
+    due: bill.due,
+    paid: bill.paid,
+    paymentTransactionId: bill.paymentTransactionId,
+  }];
+  const savedByDue = new Map(savedOccurrences.map((occurrence) => [occurrence.due, occurrence]));
+  const historyByDue = new Map(savedOccurrences.filter((occurrence) => occurrence.paid).map((occurrence) => [occurrence.due, occurrence]));
+  const overdueUnpaid = savedOccurrences
+    .filter((occurrence) => occurrence.due < bill.due && !occurrence.paid)
+    .sort((first, second) => first.due.localeCompare(second.due))[0];
+  if (overdueUnpaid) {
+    return [...historyByDue.values(), overdueUnpaid].sort((first, second) => first.due.localeCompare(second.due));
+  }
+
+  for (let interval = 0; ; interval += 1) {
+    const due = billOccurrenceDate(bill.due, bill.frequency, interval);
+    if (!due) break;
+    const occurrence = savedByDue.get(due) ?? { due, paid: false };
+    if (!occurrence.paid) {
+      return [...historyByDue.values(), occurrence].sort((first, second) => first.due.localeCompare(second.due));
+    }
+    historyByDue.set(due, occurrence);
+  }
+
+  return [...historyByDue.values()].sort((first, second) => first.due.localeCompare(second.due));
 }
 
 async function derivePinHash(pin: string, salt: Uint8Array) {
@@ -239,7 +286,10 @@ function isFinanceData(value: unknown): value is FinanceData {
       isRecord(item) && typeof item.id === "string" && typeof item.name === "string" &&
       typeof item.category === "string" && isPositiveAmount(item.amount) &&
       isDate(item.due) && typeof item.frequency === "string" && typeof item.paid === "boolean" &&
-      (item.paymentTransactionId === undefined || typeof item.paymentTransactionId === "string"));
+      (item.paymentTransactionId === undefined || typeof item.paymentTransactionId === "string") &&
+      (item.occurrences === undefined || Array.isArray(item.occurrences) && item.occurrences.every((occurrence) =>
+        isRecord(occurrence) && isDate(occurrence.due) && typeof occurrence.paid === "boolean" &&
+        (occurrence.paymentTransactionId === undefined || typeof occurrence.paymentTransactionId === "string"))));
 }
 
 export const categories = {

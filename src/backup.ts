@@ -62,7 +62,10 @@ function isFinanceData(value: unknown): value is FinanceData {
     isRecord(item) && isText(item.id) && isText(item.name) && isText(item.category) &&
     isPositiveAmount(item.amount) && isDate(item.due) && isText(item.frequency) &&
     typeof item.paid === "boolean" &&
-    (item.paymentTransactionId === undefined || isText(item.paymentTransactionId)));
+    (item.paymentTransactionId === undefined || isText(item.paymentTransactionId)) &&
+    (item.occurrences === undefined || Array.isArray(item.occurrences) && item.occurrences.every((occurrence: unknown) =>
+      isRecord(occurrence) && isDate(occurrence.due) && typeof occurrence.paid === "boolean" &&
+      (occurrence.paymentTransactionId === undefined || isText(occurrence.paymentTransactionId)))));
   return transactionsValid && budgetsValid && goalsValid && billsValid;
 }
 

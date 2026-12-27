@@ -31,6 +31,13 @@ export type Bill = {
   frequency: string;
   paid: boolean;
   paymentTransactionId?: string;
+  occurrences?: BillOccurrence[];
+};
+
+export type BillOccurrence = {
+  due: string;
+  paid: boolean;
+  paymentTransactionId?: string;
 };
 
 export type FinanceData = {

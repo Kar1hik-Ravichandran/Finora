@@ -189,6 +189,8 @@ h1, h2, h3, p { margin-top: 0; }
 .upcoming-list { margin-top: 10px; }
 .upcoming-row { min-height: 59px; display: flex; align-items: center; gap: 9px; border-bottom: 1px solid var(--line); }
 .upcoming-row:last-child { border-bottom: 0; }
+.overdue-bills-preview { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.overdue-bills-preview h3 { margin: 0 0 5px; color: #bf5660; font-size: 9px; font-weight: 700; }
 .bill-calendar { width: 35px; height: 38px; flex: 0 0 auto; display: grid; align-content: center; justify-items: center; border: 1px solid #f0e2e0; border-radius: 7px; background: #fff9f8; }
 .bill-calendar span { color: #dc817a; font-size: 7px; font-weight: 700; text-transform: uppercase; }
 .bill-calendar strong { margin-top: 1px; color: #4b5363; font: 700 13px "Segoe UI", sans-serif; }
@@ -279,10 +281,12 @@ h1, h2, h3, p { margin-top: 0; }
 
 /* Goals */
 .goals-summary, .bill-summary-grid, .report-stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; margin-bottom: 14px; }
+.bill-summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .goals-summary .panel { display: grid; grid-template-columns: 35px 1fr; align-items: center; column-gap: 11px; row-gap: 4px; }
 .goal-summary-icon, .bill-summary-icon { width: 35px; height: 35px; grid-row: span 2; display: grid; place-items: center; border-radius: 9px; color: #7082de; background: #f0f2ff; }
 .goal-summary-icon.teal, .bill-summary-icon.success { color: #24a475; background: #eaf8f1; }
 .goal-summary-icon.gold, .bill-summary-icon.warning { color: #de9c42; background: #fff5e8; }
+.bill-summary-icon.overdue-summary { color: #bf5660; background: #fff0f1; }
 .goals-summary .panel > span, .bill-summary-card > span { color: var(--muted); font-size: 9px; }
 .goals-summary .panel > strong { font: 700 17px "Segoe UI", sans-serif; }
 .goals-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
@@ -311,17 +315,23 @@ h1, h2, h3, p { margin-top: 0; }
 .bill-summary-card > strong { font: 700 20px "Segoe UI", sans-serif; }
 .bill-summary-card small { color: var(--muted); font-size: 8px; }
 .bills-table-panel .panel-heading { align-items: center; margin-bottom: 10px; }
+.bill-occurrence-groups { display: grid; gap: 14px; }
+.bill-occurrence-group h3 { margin: 0; padding: 8px 0; color: var(--muted); font-size: 10px; font-weight: 700; }
+.overdue-occurrence-group h3 { color: #bf5660; }
 .bills-list { display: grid; }
 .bill-item { min-height: 64px; display: flex; align-items: center; gap: 13px; border-top: 1px solid var(--line); }
 .bill-main { min-width: 140px; flex: 1; display: grid; gap: 4px; }
-.bill-main strong { color: var(--text); font-size: 10px; }
+.bill-main strong { overflow: hidden; color: var(--text); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .bill-main span { color: var(--muted); font-size: 8px; }
 .bill-item-amount { min-width: 75px; color: var(--text); font: 600 10px "Segoe UI", sans-serif; text-align: right; }
 .bill-status { min-width: 57px; text-align: center; font-size: 8px; }
 .bill-status.due { color: #d8933c; }
+.bill-status.overdue { color: #d45d66; }
 .bill-status.paid { color: #299d72; }
+.mobile-bill-status { display: none; }
 .bill-action { min-height: 29px; font-size: 8px; }
-.delete-bill { width: 25px; }
+.delete-bill { width: 25px; flex: 0 0 25px; color: #bf5660; }
+.delete-bill:hover { border-color: #f1d4d7; color: #b7424e; background: #fff3f4; }
 .info-note { margin-top: 15px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; border: 1px solid #e8edf5; border-radius: 8px; color: #8390a3; background: #fafbfd; font-size: 9px; line-height: 1.6; }
 .info-note svg { flex: 0 0 auto; color: #6f83dc; }
 .info-note strong { color: #535f73; }
@@ -503,6 +513,9 @@ h1, h2, h3, p { margin-top: 0; }
 .dark .empty-state > div { color: #a2ade7; background: #29334c; }
 .dark .bill-calendar { border-color: #44373a; background: #322a30; }
 .dark .bill-calendar strong { color: #e5e8f0; }
+.dark .overdue-bills-preview h3, .dark .overdue-occurrence-group h3 { color: #f18e97; }
+.dark .delete-bill { color: #f18e97; }
+.dark .delete-bill:hover { border-color: #593940; background: #32252c; }
 .dark .info-note { border-color: var(--line); color: #a4afbf; background: #202b3d; }
 .dark .info-note strong { color: #d3dbea; }
 .dark .form-label > input:not([type="checkbox"]):not([type="radio"]), .dark .form-label select, .dark .limit-edit input { border-color: #39465b; background: #202b3d; color: var(--text); }
@@ -612,6 +625,10 @@ h1, h2, h3, p { margin-top: 0; }
   .bill-item-amount { min-width: 58px; }
   .bill-status { display: none; }
   .bill-action { padding: 0 8px; }
+    .bill-main .mobile-bill-status { display: block; font-size: 8px; }
+    .mobile-bill-status.due { color: #d8933c; }
+    .mobile-bill-status.overdue { color: #d45d66; }
+    .mobile-bill-status.paid { color: #299d72; }
   .demo-copy { display: none; }
   .onboarding-shell { padding: 20px 18px; }
   .onboarding-layout { grid-template-columns: 1fr; gap: 28px; padding: 42px 0; }
@@ -690,7 +707,6 @@ h1, h2, h3, p { margin-top: 0; }
   .bill-calendar { width: 32px; height: 36px; }
   .bill-item-amount { min-width: 48px; font-size: 9px !important; }
   .bill-action { font-size: 7.5px; }
-  .delete-bill { display: none; }
   .form-grid { grid-template-columns: 1fr; gap: 0; }
   .full-field { grid-column: auto; }
   .modal { max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); }

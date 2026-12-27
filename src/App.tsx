@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, Bell, BellRing, BriefcaseBusiness, Camera,
-  CalendarDays, Check, ChevronLeft, ChevronRight, CreditCard, Download, Ellipsis, FileText, Filter,
+  CalendarDays, Check, ChevronLeft, ChevronRight, CreditCard, Download, Ellipsis, FileText, Filter, History,
   Goal, HandCoins, Heart, House, LayoutDashboard, LogOut, Menu, Moon, Pencil, Plus, Search, Settings, Upload,
   ShieldCheck, Sparkles, Sun, Target, Trash2, TrendingUp, UserRound, Wallet, X, Zap,
 } from "lucide-react";
@@ -9,14 +9,14 @@ import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import {
-  authenticateLocalAccount, categories, currentMonthKey, defaultSettings, findLocalAccount, formatDate, formatMoney, initialData,
+  authenticateLocalAccount, categories, currentMonthKey, defaultSettings, findLocalAccount, formatDate, formatMoney, getBillOccurrences, initialData,
   loadActiveAccount, loadData, loadLegacyProfile, loadProfile, loadReadNotifications, loadSettings,
   localDateKey, logoutLocalAccount, registerLocalAccount, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings,
 } from "./data";
 import { decryptBackup, encryptBackup } from "./backup";
-import type { BackupContents, Bill, Budget, FinanceData, FinanceNotification, Goal as SavingsGoal, Transaction, UserProfile, UserSettings } from "./types";
+import type { BackupContents, Bill, BillOccurrence, Budget, FinanceData, FinanceNotification, Goal as SavingsGoal, Transaction, UserProfile, UserSettings } from "./types";
 
-type Section = "Overview" | "Transactions" | "Budgets" | "Goals" | "Bills & subscriptions" | "Reports";
+type Section = "Overview" | "Transactions" | "Budgets" | "Goals" | "Bills & subscriptions" | "Bill history" | "Reports";
 type Modal = "transaction" | "goal" | "bill" | "contribute" | "budget" | "profile" | "settings" | "notifications" | "loveLetter" | "backupExport" | "backupRestore" | null;
 type Period = "Week" | "Month" | "Quarter" | "Year";
 type Confirmation = {
@@ -54,6 +54,7 @@ function BrandLogo() {
 
 function App() {
   const [authenticatedEmail, setAuthenticatedEmail] = useState<string | null>(loadActiveAccount);
+  const [todayKey, setTodayKey] = useState(localDateKey);
   const [data, setData] = useState<FinanceData>(loadData);
   const [profile, setProfile] = useState<UserProfile | null>(loadProfile);
   const [settings, setSettings] = useState<UserSettings>(loadSettings);
@@ -92,6 +93,30 @@ function App() {
 
   useEffect(() => () => {
     if (noticeTimeoutRef.current !== null) window.clearTimeout(noticeTimeoutRef.current);
+  }, []);
+
+  useEffect(() => {
+    const splash = document.getElementById("startup-splash");
+    if (!splash) return;
+    const timeoutId = window.setTimeout(() => {
+      splash.classList.add("startup-splash-hidden");
+      window.setTimeout(() => splash.remove(), 260);
+    }, 500);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
+
+  useEffect(() => {
+    let timeoutId = 0;
+    const scheduleDateRefresh = () => {
+      const now = new Date();
+      const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 250);
+      timeoutId = window.setTimeout(() => {
+        setTodayKey(localDateKey());
+        scheduleDateRefresh();
+      }, Math.max(1000, nextMidnight.getTime() - now.getTime()));
+    };
+    scheduleDateRefresh();
+    return () => window.clearTimeout(timeoutId);
   }, []);
 
   useEffect(() => {
@@ -304,10 +329,9 @@ function App() {
   const notifications = useMemo<FinanceNotification[]>(() => {
     const items: FinanceNotification[] = [];
     if (settings.billReminders) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      data.bills.filter((bill) => !bill.paid).forEach((bill) => {
-        const dueDate = new Date(`${bill.due}T00:00:00`);
+      const today = new Date(`${todayKey}T00:00:00`);
+      data.bills.forEach((bill) => getBillOccurrences(bill).filter((occurrence) => !occurrence.paid).forEach((occurrence) => {
+        const dueDate = new Date(`${occurrence.due}T00:00:00`);
         const daysUntilDue = Math.ceil((dueDate.getTime() - today.getTime()) / 86400000);
         if (daysUntilDue <= 7) {
           const description = daysUntilDue < 0
@@ -315,9 +339,9 @@ function App() {
             : daysUntilDue === 0
               ? `Due today · ${formatMoney(bill.amount)}`
               : `Due in ${daysUntilDue} day${daysUntilDue === 1 ? "" : "s"} · ${formatMoney(bill.amount)}`;
-          items.push({ id: `bill-${bill.id}-${bill.due}`, title: bill.name, description, action: "Bills & subscriptions" });
+          items.push({ id: `bill-${bill.id}-${occurrence.due}`, title: bill.name, description, action: "Bills & subscriptions" });
         }
-      });
+      }));
     }
     if (settings.budgetAlerts) {
       data.budgets.forEach((budget) => {
@@ -343,7 +367,7 @@ function App() {
       });
     }
     return items.sort((a, b) => a.title.localeCompare(b.title));
-  }, [data.bills, data.budgets, data.transactions, profile?.fullName, settings]);
+  }, [data.bills, data.budgets, data.transactions, profile?.fullName, settings, todayKey]);
 
   const categoryData = useMemo(() => {
     const groups = monthTransactions.filter((item) => item.type === "expense").reduce<Record<string, number>>((acc, item) => {
@@ -461,26 +485,36 @@ function App() {
   const saveBill = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    const due = String(values.get("due"));
+    const frequency = String(values.get("frequency"));
+    const scheduleChanged = Boolean(billTarget && (billTarget.due !== due || billTarget.frequency !== frequency));
+    const occurrences = billTarget
+      ? scheduleChanged
+        ? getBillOccurrences(billTarget).filter((occurrence) => occurrence.due < localDateKey() || occurrence.paid)
+        : billTarget.occurrences
+      : undefined;
     const bill: Bill = {
       id: billTarget?.id || crypto.randomUUID(),
       name: String(values.get("name")).trim(),
       category: String(values.get("category")),
       amount: Number(values.get("amount")),
-      due: String(values.get("due")),
-      frequency: String(values.get("frequency")),
-      paid: billTarget?.paid || false,
-      paymentTransactionId: billTarget?.paymentTransactionId,
+      due,
+      frequency,
+      paid: scheduleChanged ? false : billTarget?.paid || false,
+      paymentTransactionId: scheduleChanged ? undefined : billTarget?.paymentTransactionId,
+      occurrences,
     };
     if (!bill.name || !Number.isFinite(bill.amount) || bill.amount <= 0 || !bill.due) {
       setFormError("Enter a name, a positive amount, and a due date.");
       return;
     }
     const bills = billTarget ? data.bills.map((item) => item.id === bill.id ? bill : item) : [bill, ...data.bills];
-    const transactions = billTarget?.paymentTransactionId
-      ? data.transactions.map((item) => item.id === billTarget.paymentTransactionId
-        ? { ...item, name: bill.name, amount: bill.amount, category: bill.category === "Housing" ? "Rent & housing" : bill.category }
-        : item)
-      : data.transactions;
+    const paymentIds = new Set(billTarget ? getBillOccurrences(billTarget)
+      .map((occurrence) => occurrence.paymentTransactionId)
+      .filter((id): id is string => Boolean(id)) : []);
+    const transactions = data.transactions.map((item) => paymentIds.has(item.id)
+      ? { ...item, name: bill.name, amount: bill.amount, category: bill.category === "Housing" ? "Rent & housing" : bill.category }
+      : item);
     persist({ ...data, bills, transactions }, billTarget ? "Bill updated" : "Bill added");
     setFormError("");
     setModal(null);
@@ -519,16 +553,34 @@ function App() {
     setGoalTarget(null);
   };
 
-  const markBillPaid = (bill: Bill) => {
+  const markBillPaid = (bill: Bill, due: string) => {
+    const occurrence = getBillOccurrences(bill).find((item) => item.due === due);
+    if (!occurrence) return;
     const transactionId = crypto.randomUUID();
-    const bills = data.bills.map((item) => item.id === bill.id ? { ...item, paid: !item.paid, paymentTransactionId: bill.paid ? undefined : transactionId } : item);
-    const transactions = bill.paid
-      ? data.transactions.filter((item) => item.id !== bill.paymentTransactionId)
+    const occurrences = getBillOccurrences(bill).map((item): BillOccurrence => item.due === due
+      ? { ...item, paid: !occurrence.paid, paymentTransactionId: occurrence.paid ? undefined : transactionId }
+      : item);
+    const bills = data.bills.map((item) => item.id === bill.id ? {
+      ...item,
+      occurrences,
+      paid: due === bill.due ? !occurrence.paid : item.paid,
+      paymentTransactionId: due === bill.due
+        ? occurrence.paid ? undefined : transactionId
+        : item.paymentTransactionId,
+    } : item);
+    const transactions = occurrence.paid
+      ? data.transactions.filter((item) => item.id !== occurrence.paymentTransactionId)
       : [{
-        id: transactionId, name: bill.name, category: bill.category === "Housing" ? "Rent & housing" : bill.category,
-        type: "expense" as const, amount: bill.amount, date: localDateKey(), method: "Bank transfer", note: `${bill.frequency} bill`,
+        id: transactionId,
+        name: bill.name,
+        category: bill.category === "Housing" ? "Rent & housing" : bill.category,
+        type: "expense" as const,
+        amount: bill.amount,
+        date: localDateKey(),
+        method: "Bank transfer",
+        note: `${bill.frequency} bill`,
       }, ...data.transactions];
-    persist({ ...data, bills, transactions }, bill.paid ? "Bill marked unpaid" : "Bill paid and recorded as an expense");
+    persist({ ...data, bills, transactions }, occurrence.paid ? "Bill marked unpaid" : "Bill paid and recorded as an expense");
   };
 
   const deleteTransaction = (id: string) => {
@@ -576,9 +628,9 @@ function App() {
         <div className="workspace-label">WORKSPACE</div>
         <nav className="main-nav" aria-label="Main navigation">
           {navItems.map(({ title, icon: Icon }) => (
-            <button key={title} className={`nav-item ${section === title ? "active" : ""}`} onClick={() => changeSection(title)}>
+            <button key={title} className={`nav-item ${section === title || title === "Bills & subscriptions" && section === "Bill history" ? "active" : ""}`} onClick={() => changeSection(title)}>
               <Icon size={18} strokeWidth={1.8} /><span>{title}</span>
-              {title === "Bills & subscriptions" && <span className="nav-count">{data.bills.filter((bill) => !bill.paid).length}</span>}
+              {title === "Bills & subscriptions" && <span className="nav-count">{data.bills.reduce((count, bill) => count + getBillOccurrences(bill).filter((occurrence) => !occurrence.paid).length, 0)}</span>}
             </button>
           ))}
         </nav>
@@ -610,7 +662,7 @@ function App() {
             <span>{title === "Bills & subscriptions" ? "Bills" : title}</span>
           </button>
         ))}
-        <button type="button" className={section === "Bills & subscriptions" || section === "Reports" ? "active" : ""} onClick={() => setMobileNav(true)}>
+        <button type="button" className={section === "Bills & subscriptions" || section === "Bill history" || section === "Reports" ? "active" : ""} onClick={() => setMobileNav(true)}>
           <Menu size={20} strokeWidth={2} />
           <span>More</span>
         </button>
@@ -631,7 +683,8 @@ function App() {
           {section === "Transactions" && <Transactions rows={filteredTransactions} filterType={filterType} setFilterType={setFilterType} addTransaction={openNewTransaction} editTransaction={(item) => { setEditing(item); openModal("transaction"); }} deleteTransaction={deleteTransaction} exportCsv={exportCsv} />}
           {section === "Budgets" && <Budgets data={data} monthTransactions={monthTransactions} persist={persist} onAdd={() => openModal("budget")} onDelete={deleteBudget} />}
           {section === "Goals" && <Goals data={data} setData={persist} setGoalTarget={setGoalTarget} setModal={setModal} confirmDelete={askToConfirm} />}
-          {section === "Bills & subscriptions" && <Bills data={data} addBill={openNewBill} editBill={openEditBill} markBillPaid={markBillPaid} deleteBill={deleteBill} />}
+          {section === "Bills & subscriptions" && <Bills data={data} addBill={openNewBill} showHistory={() => changeSection("Bill history")} editBill={openEditBill} markBillPaid={markBillPaid} deleteBill={deleteBill} />}
+          {section === "Bill history" && <BillHistory data={data} showBills={() => changeSection("Bills & subscriptions")} editBill={openEditBill} markBillPaid={markBillPaid} deleteBill={deleteBill} />}
           {section === "Reports" && <Reports categoryData={categoryData} chartData={chartData} period={period} setPeriod={setPeriod} income={income} expenses={expenses} exportCsv={exportCsv} />}
         </div>
       </main>
@@ -662,10 +715,15 @@ function Overview({ data, profileName, income, expenses, balance, saved, budgetS
   profileName: string;
   data: FinanceData; income: number; expenses: number; balance: number; saved: number; budgetSpend: number; budgetTotal: number;
   categoryData: { name: string; value: number }[]; chartData: { label: string; income: number; expenses: number }[]; period: Period;
-  setPeriod: (period: Period) => void; changeSection: (section: Section) => void; addTransaction: (type?: "income" | "expense") => void; markBillPaid: (bill: Bill) => void;
+ setPeriod: (period: Period) => void; changeSection: (section: Section) => void; addTransaction: (type?: "income" | "expense") => void; markBillPaid: (bill: Bill, due: string) => void;
 }) {
   const monthKey = currentMonthKey();
-  const upcoming = [...data.bills].filter((bill) => !bill.paid).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 3);
+ const today = localDateKey();
+ const billOccurrences = data.bills.flatMap((bill) => getBillOccurrences(bill).map((occurrence) => ({ bill, occurrence })));
+ const upcoming = billOccurrences.filter(({ occurrence }) => !occurrence.paid && occurrence.due >= today)
+   .sort((a, b) => a.occurrence.due.localeCompare(b.occurrence.due)).slice(0, 3);
+ const overdue = billOccurrences.filter(({ occurrence }) => !occurrence.paid && occurrence.due < today)
+   .sort((a, b) => a.occurrence.due.localeCompare(b.occurrence.due));
   const recent = [...data.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const percentage = budgetTotal ? Math.min(Math.round(budgetSpend / budgetTotal * 100), 100) : 0;
   const selectedNet = chartData.reduce((sum, item) => sum + item.income - item.expenses, 0);
@@ -708,7 +766,9 @@ function Overview({ data, profileName, income, expenses, balance, saved, budgetS
       </section>
       <section className="panel bills-panel">
         <div className="panel-heading"><div><h2>Upcoming bills</h2><p>Stay ahead of what’s due</p></div><button className="plain-link" onClick={() => changeSection("Bills & subscriptions")}>View all <ArrowUpRight size={14} /></button></div>
-        {upcoming.length ? <div className="upcoming-list">{upcoming.map((bill) => <div className="upcoming-row" key={bill.id}><div className="bill-calendar"><span>{new Date(`${bill.due}T00:00:00`).toLocaleDateString("en", { month: "short" })}</span><strong>{new Date(`${bill.due}T00:00:00`).getDate()}</strong></div><div className="upcoming-name"><strong>{bill.name}</strong><span>{bill.frequency} · {bill.category}</span></div><div className="upcoming-amount"><strong>{formatMoney(bill.amount)}</strong><button onClick={() => markBillPaid(bill)}>Mark paid</button></div></div>)}</div> : <EmptyState text="No upcoming bills. Add one to keep track." />}</section>
+        {upcoming.length ? <div className="upcoming-list">{upcoming.map(({ bill, occurrence }) => <div className="upcoming-row" key={`${bill.id}-${occurrence.due}`}><div className="bill-calendar"><span>{new Date(`${occurrence.due}T00:00:00`).toLocaleDateString("en", { month: "short" })}</span><strong>{new Date(`${occurrence.due}T00:00:00`).getDate()}</strong></div><div className="upcoming-name"><strong>{bill.name}</strong><span>{bill.frequency} · {bill.category}</span></div><div className="upcoming-amount"><strong>{formatMoney(bill.amount)}</strong><button onClick={() => markBillPaid(bill, occurrence.due)}>Mark paid</button></div></div>)}</div> : <EmptyState text="No upcoming bills. Add one to keep track." />}
+        {overdue.length > 0 && <div className="overdue-bills-preview"><h3>Overdue</h3><div className="upcoming-list">{overdue.slice(0, 3).map(({ bill, occurrence }) => <div className="upcoming-row overdue-preview-row" key={`${bill.id}-${occurrence.due}`}><div className="bill-calendar"><span>{new Date(`${occurrence.due}T00:00:00`).toLocaleDateString("en", { month: "short" })}</span><strong>{new Date(`${occurrence.due}T00:00:00`).getDate()}</strong></div><div className="upcoming-name"><strong>{bill.name}</strong><span>{bill.frequency} · {bill.category}</span></div><div className="upcoming-amount"><strong>{formatMoney(bill.amount)}</strong><button onClick={() => markBillPaid(bill, occurrence.due)}>Mark paid</button></div></div>)}</div></div>}
+      </section>
       <section className="panel goal-panel">
         <div className="panel-heading"><div><h2>Savings goals</h2><p>You're making great progress</p></div><button className="plain-link" onClick={() => changeSection("Goals")}>View goals <ArrowUpRight size={14} /></button></div>
         <div className="goals-preview">{data.goals.slice(0, 2).map((goal, index) => <div className="goal-preview" key={goal.id}><div className="goal-icon" style={{ background: index ? "#fff3e5" : "#eaf8f1", color: index ? "#e3a14c" : "#2ca978" }}>{index ? <Zap size={17} /> : <ShieldCheck size={17} />}</div><div className="goal-preview-body"><div className="goal-preview-top"><strong>{goal.name}</strong><span>{Math.min(Math.round(goal.saved / goal.target * 100), 100)}%</span></div><div className="progress-track small-progress"><span style={{ width: `${Math.min(goal.saved / goal.target * 100, 100)}%`, background: index ? "#e9ab5d" : "#29b786" }} /></div><div className="goal-preview-bottom"><span>{formatMoney(goal.saved)} saved</span><span>of {formatMoney(goal.target)}</span></div></div></div>)}</div>
@@ -846,14 +906,77 @@ function Goals({ data, setData, setGoalTarget, setModal, confirmDelete }: { data
   </>;
 }
 
-function Bills({ data, addBill, editBill, markBillPaid, deleteBill }: { data: FinanceData; addBill: () => void; editBill: (bill: Bill) => void; markBillPaid: (bill: Bill) => void; deleteBill: (id: string) => void }) {
-  const unpaid = data.bills.filter((bill) => !bill.paid);
+type BillOccurrenceRow = { bill: Bill; occurrence: BillOccurrence };
+
+function BillOccurrenceList({ rows, editBill, markBillPaid, deleteBill }: {
+  rows: BillOccurrenceRow[];
+  editBill: (bill: Bill) => void;
+  markBillPaid: (bill: Bill, due: string) => void;
+  deleteBill: (id: string) => void;
+}) {
+  const today = localDateKey();
+  const latestDueByBill = new Map<string, string>();
+  for (const { bill } of rows) {
+    if (!latestDueByBill.has(bill.id)) {
+      const occurrences = getBillOccurrences(bill);
+      latestDueByBill.set(bill.id, occurrences[occurrences.length - 1]?.due ?? "");
+    }
+  }
+  return <div className="bills-list">{rows.map(({ bill, occurrence }) => {
+    const status = occurrence.paid ? "Paid" : occurrence.due < today ? "Overdue" : "Upcoming";
+    const statusClass = occurrence.paid ? "paid" : occurrence.due < today ? "overdue" : "due";
+    const isLatest = latestDueByBill.get(bill.id) === occurrence.due;
+    return <div className="bill-item" key={`${bill.id}-${occurrence.due}`}>
+      <div className="bill-calendar"><span>{new Date(`${occurrence.due}T00:00:00`).toLocaleDateString("en", { month: "short" })}</span><strong>{new Date(`${occurrence.due}T00:00:00`).getDate()}</strong></div>
+      <div className="bill-main"><strong>{bill.name}</strong><span>{bill.category} · {bill.frequency}</span><span className={`mobile-bill-status ${statusClass}`}>{status}</span></div>
+      <strong className="bill-item-amount">{formatMoney(bill.amount)}</strong>
+      <span className={`bill-status ${statusClass}`}>{status}</span>
+      {isLatest && <button className="icon-btn small-icon-btn" title={`Edit ${bill.name}`} aria-label={`Edit ${bill.name}`} onClick={() => editBill(bill)}><Pencil size={15} /></button>}
+      <button className={`button ${occurrence.paid ? "button-outline" : "button-primary"} bill-action`} onClick={() => markBillPaid(bill, occurrence.due)}>{occurrence.paid ? "Undo" : "Mark paid"}</button>
+      {isLatest && <button className="icon-btn small-icon-btn delete-bill" title={`Delete ${bill.name}`} aria-label={`Delete ${bill.name}`} onClick={() => deleteBill(bill.id)}><Trash2 size={15} /></button>}
+    </div>;
+  })}</div>;
+}
+
+function Bills({ data, addBill, showHistory, editBill, markBillPaid, deleteBill }: { data: FinanceData; addBill: () => void; showHistory: () => void; editBill: (bill: Bill) => void; markBillPaid: (bill: Bill, due: string) => void; deleteBill: (id: string) => void }) {
+  const today = localDateKey();
+  const billRows = data.bills.flatMap((bill) => getBillOccurrences(bill)
+    .map((occurrence) => ({ bill, occurrence })))
+    .sort((first, second) => first.occurrence.due.localeCompare(second.occurrence.due));
+  const overdueRows = billRows.filter(({ occurrence }) => !occurrence.paid && occurrence.due < today);
+  const upcomingRows = billRows.filter(({ occurrence }) => !occurrence.paid && occurrence.due >= today);
+  const paidRows = billRows.filter(({ occurrence }) => occurrence.paid);
   const monthly = data.bills.reduce((sum, bill) => sum + (bill.frequency === "Monthly" ? bill.amount : bill.frequency === "Weekly" ? bill.amount * 52 / 12 : bill.frequency === "Quarterly" ? bill.amount / 3 : bill.frequency === "Yearly" ? bill.amount / 12 : bill.amount), 0);
   return <>
-    <PageHeading eyebrow="NEVER MISS A PAYMENT" title="Bills & subscriptions" description="A clear view of your recurring commitments." action={<button className="button button-primary" onClick={addBill}><Plus size={16} /> Add bill</button>} />
-    <div className="bill-summary-grid"><div className="panel bill-summary-card"><div className="bill-summary-icon"><CalendarDays size={18} /></div><span>Monthly commitments</span><strong>{formatMoney(monthly)}</strong><small>Estimated recurring total</small></div><div className="panel bill-summary-card"><div className="bill-summary-icon warning"><Bell size={18} /></div><span>Upcoming payments</span><strong>{unpaid.length}</strong><small>Awaiting payment</small></div><div className="panel bill-summary-card"><div className="bill-summary-icon success"><Check size={18} /></div><span>Marked paid</span><strong>{data.bills.filter((bill) => bill.paid).length}</strong><small>Recorded as expenses</small></div></div>
-    <div className="panel bills-table-panel"><div className="panel-heading"><div><h2>All recurring payments</h2><p>Marking a bill paid adds one expense record; it does not make a payment.</p></div><span className="result-count">{data.bills.length} bills</span></div>{data.bills.length ? <div className="bills-list">{[...data.bills].sort((a, b) => a.due.localeCompare(b.due)).map((bill) => <div className="bill-item" key={bill.id}><div className="bill-calendar"><span>{new Date(`${bill.due}T00:00:00`).toLocaleDateString("en", { month: "short" })}</span><strong>{new Date(`${bill.due}T00:00:00`).getDate()}</strong></div><div className="bill-main"><strong>{bill.name}</strong><span>{bill.category} · {bill.frequency}</span></div><strong className="bill-item-amount">{formatMoney(bill.amount)}</strong><span className={`bill-status ${bill.paid ? "paid" : "due"}`}>{bill.paid ? "Paid" : "Upcoming"}</span><button className="icon-btn small-icon-btn" title={`Edit ${bill.name}`} aria-label={`Edit ${bill.name}`} onClick={() => editBill(bill)}><Pencil size={15} /></button><button className={`button ${bill.paid ? "button-outline" : "button-primary"} bill-action`} onClick={() => markBillPaid(bill)}>{bill.paid ? "Undo" : "Mark paid"}</button><button className="icon-btn small-icon-btn delete-bill" aria-label={`Delete ${bill.name}`} onClick={() => deleteBill(bill.id)}><Trash2 size={15} /></button></div>)}</div> : <EmptyState text="No bills yet. Add a recurring payment to get reminders." />}</div>
+    <PageHeading eyebrow="NEVER MISS A PAYMENT" title="Bills & subscriptions" description="A clear view of your recurring commitments." action={<><button className="button button-outline" onClick={showHistory}><History size={16} /> Paid history ({paidRows.length})</button><button className="button button-primary" onClick={addBill}><Plus size={16} /> Add bill</button></>} />
+    <div className="bill-summary-grid">
+      <div className="panel bill-summary-card"><div className="bill-summary-icon"><CalendarDays size={18} /></div><span>Monthly commitments</span><strong>{formatMoney(monthly)}</strong><small>Estimated recurring total</small></div>
+      <div className="panel bill-summary-card"><div className="bill-summary-icon warning"><Bell size={18} /></div><span>Upcoming payments</span><strong>{upcomingRows.filter(({ occurrence }) => !occurrence.paid).length}</strong><small>Awaiting payment</small></div>
+      <div className="panel bill-summary-card"><div className="bill-summary-icon overdue-summary"><BellRing size={18} /></div><span>Overdue payments</span><strong>{overdueRows.length}</strong><small>Missed due dates</small></div>
+      <div className="panel bill-summary-card"><div className="bill-summary-icon success"><Check size={18} /></div><span>Marked paid</span><strong>{billRows.filter(({ occurrence }) => occurrence.paid).length}</strong><small>Recorded as expenses</small></div>
+    </div>
+    <div className="panel bills-table-panel">
+      <div className="panel-heading"><div><h2>Active recurring payments</h2><p>Marking a bill paid adds one expense record; it does not make a payment.</p></div><span className="result-count">{data.bills.length} bills</span></div>
+      {data.bills.length ? <div className="bill-occurrence-groups">
+        {overdueRows.length > 0 && <section className="bill-occurrence-group overdue-occurrence-group"><h3>Overdue ({overdueRows.length})</h3><BillOccurrenceList rows={overdueRows} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} /></section>}
+        {upcomingRows.length > 0 && <section className="bill-occurrence-group"><h3>Upcoming ({upcomingRows.length})</h3><BillOccurrenceList rows={upcomingRows} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} /></section>}
+      </div> : <EmptyState text="No bills yet. Add a recurring payment to get reminders." />}
+    </div>
     <div className="info-note"><ShieldCheck size={17} /><span><strong>Payments stay in your hands.</strong> Finora tracks due dates; it does not connect to your bank or make payments.</span></div>
+  </>;
+}
+
+function BillHistory({ data, showBills, editBill, markBillPaid, deleteBill }: { data: FinanceData; showBills: () => void; editBill: (bill: Bill) => void; markBillPaid: (bill: Bill, due: string) => void; deleteBill: (id: string) => void }) {
+  const paidRows = data.bills.flatMap((bill) => getBillOccurrences(bill)
+    .filter((occurrence) => occurrence.paid)
+    .map((occurrence) => ({ bill, occurrence })))
+    .sort((first, second) => second.occurrence.due.localeCompare(first.occurrence.due));
+  return <>
+    <PageHeading eyebrow="PAST PAYMENTS" title="Bill history" description="Review previously marked-paid recurring bills." action={<button className="button button-outline" onClick={showBills}><CalendarDays size={16} /> Back to bills</button>} />
+    <div className="panel bills-table-panel">
+      <div className="panel-heading"><div><h2>Paid history</h2><p>These entries are recorded expenses, not payments made by Finora.</p></div><span className="result-count">{paidRows.length} payments</span></div>
+      {paidRows.length ? <BillOccurrenceList rows={paidRows} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} /> : <EmptyState text="Paid bill history will appear here." />}
+    </div>
   </>;
 }
 
@@ -934,7 +1057,8 @@ function GoalForm({ goal, onSubmit, onCancel, error }: { goal: SavingsGoal | nul
 }
 
 function BillForm({ bill, onSubmit, onCancel, error }: { bill: Bill | null; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; error: string }) {
-  return <form className="modal-form" onSubmit={onSubmit}><div className="form-grid"><label className="form-label full-field">Bill or subscription<input name="name" required maxLength={160} placeholder="e.g. Home internet" defaultValue={bill?.name} autoFocus /></label><label className="form-label">Amount (₹)<input name="amount" required min="0.01" step="0.01" type="number" placeholder="0.00" defaultValue={bill?.amount || ""} /></label><label className="form-label">Next due date<input name="due" required type="date" defaultValue={bill?.due || localDateKey()} /></label><label className="form-label">Category<select name="category" defaultValue={bill?.category || "Utilities"}>{["Housing", "Utilities", "Insurance", "Entertainment", "Loan / EMI", "Other"].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-label">Frequency<select name="frequency" defaultValue={bill?.frequency || "Monthly"}>{["Monthly", "Weekly", "Quarterly", "Yearly"].map((item) => <option key={item}>{item}</option>)}</select></label></div><FormError>{error}</FormError><div className="modal-actions"><button className="button button-outline" type="button" onClick={onCancel}>Cancel</button><button className="button button-primary" type="submit">{bill ? "Save changes" : "Add bill"}</button></div></form>;
+  const nextDue = bill && getBillOccurrences(bill).find((occurrence) => occurrence.due >= localDateKey() && !occurrence.paid)?.due;
+  return <form className="modal-form" onSubmit={onSubmit}><div className="form-grid"><label className="form-label full-field">Bill or subscription<input name="name" required maxLength={160} placeholder="e.g. Home internet" defaultValue={bill?.name} autoFocus /></label><label className="form-label">Amount (₹)<input name="amount" required min="0.01" step="0.01" type="number" placeholder="0.00" defaultValue={bill?.amount || ""} /></label><label className="form-label">Next due date<input name="due" required type="date" defaultValue={nextDue || bill?.due || localDateKey()} /></label><label className="form-label">Category<select name="category" defaultValue={bill?.category || "Utilities"}>{["Housing", "Utilities", "Insurance", "Entertainment", "Loan / EMI", "Other"].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-label">Frequency<select name="frequency" defaultValue={bill?.frequency || "Monthly"}>{["Monthly", "Weekly", "Quarterly", "Yearly"].map((item) => <option key={item}>{item}</option>)}</select></label></div><FormError>{error}</FormError><div className="modal-actions"><button className="button button-outline" type="button" onClick={onCancel}>Cancel</button><button className="button button-primary" type="submit">{bill ? "Save changes" : "Add bill"}</button></div></form>;
 }
 
 function ContributionForm({ onSubmit, onCancel, error }: { onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; error: string }) {
