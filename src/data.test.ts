@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentMonthKey, getBillOccurrences, getDaysOverdue, localDateKey } from "./data";
+import { currentMonthKey, getBillOccurrences, getDaysOverdue, getDaysUntilDue, localDateKey } from "./data";
 import type { Bill } from "./types";
 
 const bill: Bill = {
@@ -29,6 +29,12 @@ describe("bill overdue days", () => {
     expect(getDaysOverdue("2026-11-29", "2026-12-27")).toBe(28);
     expect(getDaysOverdue("2026-12-27", "2026-12-27")).toBe(0);
     expect(getDaysOverdue("2026-12-28", "2026-12-27")).toBe(0);
+  });
+
+  it("counts calendar days until due while keeping past and due-today dates at zero", () => {
+    expect(getDaysUntilDue("2027-01-11", "2026-12-27")).toBe(15);
+    expect(getDaysUntilDue("2026-12-27", "2026-12-27")).toBe(0);
+    expect(getDaysUntilDue("2026-12-26", "2026-12-27")).toBe(0);
   });
 });
 

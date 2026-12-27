@@ -9,7 +9,7 @@ import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import {
-  authenticateLocalAccount, categories, currentMonthKey, defaultSettings, findLocalAccount, formatDate, formatMoney, getBillOccurrences, getDaysOverdue, initialData,
+  authenticateLocalAccount, categories, currentMonthKey, defaultSettings, findLocalAccount, formatDate, formatMoney, getBillOccurrences, getDaysOverdue, getDaysUntilDue, initialData,
   loadActiveAccount, loadData, loadLegacyProfile, loadProfile, loadReadNotifications, loadSettings,
   localDateKey, logoutLocalAccount, registerLocalAccount, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings,
 } from "./data";
@@ -924,8 +924,9 @@ function BillOccurrenceList({ rows, editBill, markBillPaid, deleteBill }: {
   }
   return <div className="bills-list">{rows.map(({ bill, occurrence }) => {
     const daysOverdue = getDaysOverdue(occurrence.due, today);
+    const daysUntilDue = getDaysUntilDue(occurrence.due, today);
     const isOverdue = daysOverdue > 0;
-    const status = occurrence.paid ? "Paid" : isOverdue ? `Overdue by ${daysOverdue} day${daysOverdue === 1 ? "" : "s"}` : "Upcoming";
+    const status = occurrence.paid ? "Paid" : isOverdue ? `Overdue by ${daysOverdue} day${daysOverdue === 1 ? "" : "s"}` : daysUntilDue === 0 ? "Due today" : `Due in ${daysUntilDue} day${daysUntilDue === 1 ? "" : "s"}`;
     const statusClass = occurrence.paid ? "paid" : isOverdue ? "overdue" : "due";
     const isLatest = latestDueByBill.get(bill.id) === occurrence.due;
     return <div className="bill-item" key={`${bill.id}-${occurrence.due}`}>
