@@ -227,10 +227,8 @@ h1, h2, h3, p { margin-top: 0; }
 .upcoming-name { min-width: 0; flex: 1; display: grid; gap: 4px; }
 .upcoming-name strong { overflow: hidden; color: var(--text); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
 .upcoming-name span { color: var(--muted); font-size: 8px; }
-.upcoming-amount { display: grid; justify-items: end; gap: 4px; }
+.upcoming-amount { display: grid; justify-items: end; align-items: center; }
 .upcoming-amount strong { color: #40495a; font-size: 9.5px; }
-.upcoming-amount button { min-height: 26px; padding: 0 8px; border: 1px solid #152341; border-radius: 6px; color: #fff; background: #152341; font-size: 8px; font-weight: 700; }
-.upcoming-amount button:hover { border-color: #263b63; background: #263b63; }
 .goals-preview { display: grid; gap: 17px; margin-top: 16px; }
 .goal-preview { display: flex; align-items: center; gap: 10px; }
 .goal-icon { width: 34px; height: 34px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 9px; }
@@ -584,8 +582,8 @@ h1, h2, h3, p { margin-top: 0; }
 .dark .button-danger-outline { border-color: #593940; color: #f18e97; background: #32252c; }
 .dark .button-danger-outline:hover { background: #3b2932; }
 .dark .button-primary { border-color: #344a78; background: #344a78; }
-.dark .bill-mark-paid-button:not(.bill-action-undo), .dark .upcoming-amount button { border-color: #52699a; color: #fff; background: #344a78; }
-.dark .bill-mark-paid-button:not(.bill-action-undo):hover, .dark .upcoming-amount button:hover { border-color: #6b83b2; background: #415b8d; }
+.dark .bill-mark-paid-button:not(.bill-action-undo) { border-color: #52699a; color: #fff; background: #344a78; }
+.dark .bill-mark-paid-button:not(.bill-action-undo):hover { border-color: #6b83b2; background: #415b8d; }
 .dark .summary-card:not(.balance-card), .dark .panel { border-color: var(--line); }
 .dark .metric-value, .dark .transaction-amount, .dark .budget-total strong, .dark .budget-row-top > span, .dark .category-legend strong, .dark .table-name strong, .dark .table-amount, .dark .goal-card h3, .dark .bill-main strong, .dark .bill-item-amount, .dark .report-category-amount strong { color: var(--text) !important; }
 .dark .budget-row-top, .dark .category-legend > div > span, .dark .transactions-table td, .dark .report-category-row > div:first-child { color: #aab4c5; }
