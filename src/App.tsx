@@ -1549,11 +1549,11 @@ function SettingsForm({ settings, onSave, onCancel, onClearData, onExportBackup,
 }
 
 function NotificationsPanel({ items, readIds, onOpen, onReadAll, onSettings }: { items: FinanceNotification[]; readIds: string[]; onOpen: (item: FinanceNotification) => void; onReadAll: () => void; onSettings: () => void }) {
-  const unreadCount = items.filter((item) => !readIds.includes(item.id)).length;
-  return <div className="notifications-panel"><div className="notifications-toolbar"><span>{unreadCount ? `${unreadCount} unread` : "You're all caught up"}</span><button className="plain-link" onClick={onReadAll} disabled={!unreadCount}>Mark all read</button></div>{items.length ? <div className="notification-list">{items.map((item) => {
-    const isRead = readIds.includes(item.id);
-    return <button className={`notification-item ${isRead ? "read" : "unread"}`} key={item.id} onClick={() => onOpen(item)}><span className={`notification-icon ${item.kind === "love-letter" ? "love-letter-icon" : ""}`}>{item.kind === "love-letter" ? <Heart size={17} fill="currentColor" /> : item.action === "Budgets" ? <Wallet size={17} /> : <CalendarDays size={17} />}</span><span className="notification-copy"><strong>{item.title}</strong><small>{item.description}</small></span>{!isRead && <i aria-label="Unread" />}</button>;
-  })}</div> : <EmptyState text="No bill or budget alerts right now." />}<div className="notification-settings"><span>Choose which alerts you see.</span><button className="plain-link" onClick={onSettings}>Notification settings <Settings size={14} /></button></div></div>;
+  const unreadItems = items.filter((item) => !readIds.includes(item.id));
+  const unreadCount = unreadItems.length;
+  return <div className="notifications-panel"><div className="notifications-toolbar"><span>{unreadCount ? `${unreadCount} unread` : "You're all caught up"}</span><button className="plain-link" onClick={onReadAll} disabled={!unreadCount}>Mark all read</button></div>{unreadItems.length ? <div className="notification-list">{unreadItems.map((item) => {
+    return <button className="notification-item unread" key={item.id} onClick={() => onOpen(item)}><span className={`notification-icon ${item.kind === "love-letter" ? "love-letter-icon" : ""}`}>{item.kind === "love-letter" ? <Heart size={17} fill="currentColor" /> : item.action === "Budgets" ? <Wallet size={17} /> : <CalendarDays size={17} />}</span><span className="notification-copy"><strong>{item.title}</strong><small>{item.description}</small></span><i aria-label="Unread" /></button>;
+  })}</div> : <EmptyState text="No unread bill or budget alerts." />}<div className="notification-settings"><span>Choose which alerts you see.</span><button className="plain-link" onClick={onSettings}>Notification settings <Settings size={14} /></button></div></div>;
 }
 
 function LoveLetter() {
