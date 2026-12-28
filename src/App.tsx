@@ -280,7 +280,12 @@ function App() {
           restoreLocalBackup(contents);
           setData(contents.financeData);
           setProfile(contents.profile);
-          setSettings(contents.settings);
+          setSettings({
+            ...defaultSettings,
+            ...contents.settings,
+            fontFamily: contents.settings.fontFamily === "segoe" || contents.settings.fontFamily === "arial" || contents.settings.fontFamily === "georgia" ? contents.settings.fontFamily : "system",
+            fontSize: contents.settings.fontSize === "small" || contents.settings.fontSize === "large" ? contents.settings.fontSize : "medium",
+          });
           setReadNotificationIds(contents.readNotificationIds);
           setModal(null);
           setFormError("");
@@ -673,7 +678,7 @@ function App() {
   if (!authenticatedEmail || !profile) return <AuthScreen onContinue={handleAuth} error={formError} dark={dark} />;
 
   return (
-    <div className={`app-shell ${dark ? "dark" : ""}`}>
+    <div className={`app-shell ${dark ? "dark" : ""} font-family-${settings.fontFamily} font-size-${settings.fontSize}`}>
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <BrandLogo />
         <div className="workspace-label">WORKSPACE</div>
@@ -1451,7 +1456,11 @@ function SettingsForm({ settings, onSave, onCancel, onClearData, onExportBackup,
     }
   };
   return <form className="modal-form settings-form" onSubmit={(event) => { event.preventDefault(); onSave(draft); }}>
-    <label className="form-label">Appearance<select value={draft.theme} onChange={(event) => setDraft({ ...draft, theme: event.currentTarget.value as UserSettings["theme"] })}><option value="light">Light mode</option><option value="dark">Dark mode</option></select></label>
+    <div className="form-grid">
+      <label className="form-label">Appearance<select value={draft.theme} onChange={(event) => setDraft({ ...draft, theme: event.currentTarget.value as UserSettings["theme"] })}><option value="light">Light mode</option><option value="dark">Dark mode</option></select></label>
+      <label className="form-label">Font type<select value={draft.fontFamily} onChange={(event) => setDraft({ ...draft, fontFamily: event.currentTarget.value as UserSettings["fontFamily"] })}><option value="system">System default</option><option value="segoe">Segoe UI</option><option value="arial">Arial</option><option value="georgia">Georgia</option></select></label>
+      <label className="form-label full-field">Font size<select value={draft.fontSize} onChange={(event) => setDraft({ ...draft, fontSize: event.currentTarget.value as UserSettings["fontSize"] })}><option value="small">Small</option><option value="medium">Medium (default)</option><option value="large">Large</option></select></label>
+    </div>
     <div className="settings-group"><strong>In-app notifications</strong><label className="setting-toggle"><span><BellRing size={16} /><span><b>Bill reminders</b><small>Show bills due within the next seven days</small></span></span><input type="checkbox" checked={draft.billReminders} onChange={(event) => setDraft({ ...draft, billReminders: event.currentTarget.checked })} /></label><label className="setting-toggle"><span><Wallet size={16} /><span><b>Budget alerts</b><small>Alert at 75%, 90%, and 100% of a category limit</small></span></span><input type="checkbox" checked={draft.budgetAlerts} onChange={(event) => setDraft({ ...draft, budgetAlerts: event.currentTarget.checked })} /></label></div>
     <p className="settings-note">These preferences are saved in this browser. Finora does not send push or email notifications.</p>
     <div className="settings-security-zone"><div><strong>Security</strong><p>Change the PIN used to open this local account. Your current PIN is required.</p></div><button className="button button-outline" type="button" onClick={() => { setPinEditorOpen(!pinEditorOpen); setPinError(""); }} aria-expanded={pinEditorOpen}>Reset 4-digit PIN</button></div>

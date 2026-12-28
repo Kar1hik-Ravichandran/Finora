@@ -245,6 +245,8 @@ export function loadLegacyProfile(email: string) {
 
 export const defaultSettings: UserSettings = {
   theme: "light",
+  fontFamily: "system",
+  fontSize: "medium",
   billReminders: true,
   budgetAlerts: true,
 };
@@ -427,6 +429,8 @@ export function loadSettings(): UserSettings {
     const settings = parsed as Partial<UserSettings>;
     return {
       theme: settings.theme === "dark" ? "dark" : "light",
+      fontFamily: settings.fontFamily === "segoe" || settings.fontFamily === "arial" || settings.fontFamily === "georgia" ? settings.fontFamily : "system",
+      fontSize: settings.fontSize === "small" || settings.fontSize === "large" ? settings.fontSize : "medium",
       billReminders: settings.billReminders !== false,
       budgetAlerts: settings.budgetAlerts !== false,
     };

@@ -57,6 +57,8 @@ export type UserProfile = {
 
 export type UserSettings = {
   theme: "light" | "dark";
+  fontFamily: "system" | "segoe" | "arial" | "georgia";
+  fontSize: "small" | "medium" | "large";
   billReminders: boolean;
   budgetAlerts: boolean;
 };
