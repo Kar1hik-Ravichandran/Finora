@@ -26,6 +26,7 @@
         transition: opacity .24s ease;
       }
       #startup-splash.startup-splash-hidden { opacity: 0; pointer-events: none; }
+      html.skip-startup-splash #startup-splash { display: none; }
       html.startup-dark #startup-splash {
         color: #e6ebf4;
         background: #111827;
@@ -56,6 +57,9 @@
     </style>
     <script>
       try {
+        const isAndroid = /Android/i.test(navigator.userAgent);
+        const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
+        if (isAndroid && isStandalone) document.documentElement.classList.add("skip-startup-splash");
         const account = localStorage.getItem("finora-active-account");
         const settingsKey = account ? `finora-settings:${encodeURIComponent(account)}` : "finora-settings";
         const settings = JSON.parse(localStorage.getItem(settingsKey) || "null");

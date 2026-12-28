@@ -112,6 +112,10 @@ function App() {
   useEffect(() => {
     const splash = document.getElementById("startup-splash");
     if (!splash) return;
+    if (document.documentElement.classList.contains("skip-startup-splash")) {
+      splash.remove();
+      return;
+    }
     const timeoutId = window.setTimeout(() => {
       splash.classList.add("startup-splash-hidden");
       window.setTimeout(() => splash.remove(), 260);
