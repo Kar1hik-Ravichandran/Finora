@@ -86,6 +86,22 @@ describe("bill overdue days", () => {
 });
 
 describe("recurring bill dates", () => {
+  it("supports custom month intervals and anchors dates at month end", () => {
+    expect(getBillOccurrences({
+      ...bill,
+      due: "2026-01-31",
+      frequency: "Every 7 months",
+      occurrences: [
+        { due: "2026-01-31", paid: true },
+        { due: "2026-08-31", paid: true },
+      ],
+    }).map(({ due }) => due)).toEqual([
+      "2026-01-31",
+      "2026-08-31",
+      "2027-03-31",
+    ]);
+  });
+
   it("keeps an unpaid occurrence active instead of previewing a new cycle", () => {
     const billWithStalePreview = {
       ...bill,

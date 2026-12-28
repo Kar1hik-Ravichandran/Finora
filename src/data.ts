@@ -45,6 +45,17 @@ export function currentMonthKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
+export function getBillFrequencyMonths(frequency: string): number | null {
+  if (frequency === "Monthly") return 1;
+  if (frequency === "Quarterly") return 3;
+  if (frequency === "Yearly") return 12;
+
+  const customInterval = /^Every (\d+) months?$/i.exec(frequency);
+  if (!customInterval) return null;
+  const months = Number(customInterval[1]);
+  return Number.isSafeInteger(months) && months > 0 ? months : null;
+}
+
 function billOccurrenceDate(baseDue: string, frequency: string, interval: number): string | null {
   const base = new Date(`${baseDue}T00:00:00`);
   if (Number.isNaN(base.getTime())) return null;
@@ -55,8 +66,8 @@ function billOccurrenceDate(baseDue: string, frequency: string, interval: number
     return Number.isNaN(base.getTime()) ? null : localDateKey(base);
   }
 
-  const monthStep = frequency === "Monthly" ? 1 : frequency === "Quarterly" ? 3 : frequency === "Yearly" ? 12 : 0;
-  if (!monthStep) return null;
+  const monthStep = getBillFrequencyMonths(frequency);
+  if (monthStep === null) return null;
   const targetMonth = new Date(base.getFullYear(), base.getMonth() + monthStep * interval, 1);
   if (Number.isNaN(targetMonth.getTime())) return null;
   const lastDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate();

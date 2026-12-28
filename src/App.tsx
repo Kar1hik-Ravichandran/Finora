@@ -9,7 +9,7 @@ import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import {
-  authenticateLocalAccount, categories, currentMonthKey, defaultSettings, findLocalAccount, formatDate, formatMoney, getBillOccurrences, getDaysOverdue, getDaysUntilDue, initialData,
+  authenticateLocalAccount, categories, currentMonthKey, defaultSettings, findLocalAccount, formatDate, formatMoney, getBillFrequencyMonths, getBillOccurrences, getDaysOverdue, getDaysUntilDue, initialData,
   loadActiveAccount, loadData, loadLegacyProfile, loadProfile, loadReadNotifications, loadSettings,
   localDateKey, logoutLocalAccount, registerLocalAccount, restoreLocalBackup, saveData, saveProfile, saveReadNotifications, saveSettings, updateLocalAccountPin,
 } from "./data";
@@ -541,7 +541,13 @@ function App() {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     const due = String(values.get("due"));
-    const frequency = String(values.get("frequency"));
+    const selectedFrequency = String(values.get("frequency"));
+    const customMonths = Number(values.get("customMonths"));
+    const frequency = selectedFrequency === "Custom" ? `Every ${customMonths} month${customMonths === 1 ? "" : "s"}` : selectedFrequency;
+    if (selectedFrequency === "Custom" && (!Number.isSafeInteger(customMonths) || customMonths < 1)) {
+      setFormError("Enter a whole number of months greater than zero.");
+      return;
+    }
     const scheduleChanged = Boolean(billTarget && (billTarget.due !== due || billTarget.frequency !== frequency));
     const occurrences = billTarget
       ? scheduleChanged
@@ -1212,7 +1218,10 @@ function Bills({ data, addBill, showHistory, editBill, markBillPaid, deleteBill 
   const overdueRows = billRows.filter(({ occurrence }) => !occurrence.paid && getDaysOverdue(occurrence.due, today) > 0);
   const upcomingRows = billRows.filter(({ occurrence }) => !occurrence.paid && getDaysOverdue(occurrence.due, today) === 0);
   const paidRows = billRows.filter(({ occurrence }) => occurrence.paid);
-  const monthly = data.bills.reduce((sum, bill) => sum + (bill.frequency === "Monthly" ? bill.amount : bill.frequency === "Weekly" ? bill.amount * 52 / 12 : bill.frequency === "Quarterly" ? bill.amount / 3 : bill.frequency === "Yearly" ? bill.amount / 12 : bill.amount), 0);
+  const monthly = data.bills.reduce((sum, bill) => {
+    const months = getBillFrequencyMonths(bill.frequency);
+    return sum + (bill.frequency === "Weekly" ? bill.amount * 52 / 12 : months ? bill.amount / months : bill.amount);
+  }, 0);
   return <>
     <PageHeading eyebrow="NEVER MISS A PAYMENT" title="Bills & subscriptions" description="A clear view of your recurring commitments." action={<><button className="button button-outline" onClick={showHistory}><History size={16} /> Paid history ({paidRows.length})</button><button className="button button-primary" onClick={addBill}><Plus size={16} /> Add bill</button></>} />
     <div className="bill-summary-grid">
@@ -1324,7 +1333,9 @@ function GoalForm({ goal, onSubmit, onCancel, error }: { goal: SavingsGoal | nul
 
 function BillForm({ bill, onSubmit, onCancel, error }: { bill: Bill | null; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; error: string }) {
   const nextDue = bill && getBillOccurrences(bill).find((occurrence) => occurrence.due >= localDateKey() && !occurrence.paid)?.due;
-  return <form className="modal-form" onSubmit={onSubmit}><div className="form-grid"><label className="form-label full-field">Bill or subscription<input name="name" required maxLength={160} placeholder="e.g. Home internet" defaultValue={bill?.name} autoFocus /></label><label className="form-label">Amount (₹)<input name="amount" required min="0.01" step="0.01" type="number" placeholder="0.00" defaultValue={bill?.amount || ""} /></label><label className="form-label">Next due date<input name="due" required type="date" defaultValue={nextDue || bill?.due || localDateKey()} /></label><label className="form-label">Category<select name="category" defaultValue={bill?.category || "Utilities"}>{["Housing", "Utilities", "Insurance", "Entertainment", "Loan / EMI", "Other"].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-label">Frequency<select name="frequency" defaultValue={bill?.frequency || "Monthly"}>{["Monthly", "Weekly", "Quarterly", "Yearly"].map((item) => <option key={item}>{item}</option>)}</select></label></div><FormError>{error}</FormError><div className="modal-actions"><button className="button button-outline" type="button" onClick={onCancel}>Cancel</button><button className="button button-primary" type="submit">{bill ? "Save changes" : "Add bill"}</button></div></form>;
+  const customMonths = /^Every (\d+) months?$/i.exec(bill?.frequency || "")?.[1] || "1";
+  const [frequency, setFrequency] = useState(getBillFrequencyMonths(bill?.frequency || "") !== null && !["Monthly", "Quarterly", "Yearly"].includes(bill?.frequency || "") ? "Custom" : bill?.frequency || "Monthly");
+  return <form className="modal-form" onSubmit={onSubmit}><div className="form-grid"><label className="form-label full-field">Bill or subscription<input name="name" required maxLength={160} placeholder="e.g. Home internet" defaultValue={bill?.name} autoFocus /></label><label className="form-label">Amount (₹)<input name="amount" required min="0.01" step="0.01" type="number" placeholder="0.00" defaultValue={bill?.amount || ""} /></label><label className="form-label">Next due date<input name="due" required type="date" defaultValue={nextDue || bill?.due || localDateKey()} /></label><label className="form-label">Category<select name="category" defaultValue={bill?.category || "Utilities"}>{["Housing", "Utilities", "Insurance", "Entertainment", "Loan / EMI", "Other"].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-label">Frequency<select name="frequency" value={frequency} onChange={(event) => setFrequency(event.currentTarget.value)}>{["Monthly", "Weekly", "Quarterly", "Yearly"].map((item) => <option key={item}>{item}</option>)}<option value="Custom">Custom (months)</option></select></label>{frequency === "Custom" && <label className="form-label">Repeat every (months)<input name="customMonths" required min="1" step="1" type="number" defaultValue={customMonths} /></label>}</div><FormError>{error}</FormError><div className="modal-actions"><button className="button button-outline" type="button" onClick={onCancel}>Cancel</button><button className="button button-primary" type="submit">{bill ? "Save changes" : "Add bill"}</button></div></form>;
 }
 
 function ContributionForm({ onSubmit, onCancel, error }: { onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; error: string }) {
