@@ -79,6 +79,7 @@ function App() {
   const noticeTimeoutRef = useRef<number | null>(null);
   const goalCelebrationKeyRef = useRef(0);
   const dark = settings.theme === "dark";
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const dismissNotice = () => {
     if (noticeTimeoutRef.current !== null) {
@@ -136,7 +137,12 @@ function App() {
     const focusSearch = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setSearchOpen(true);
         searchInputRef.current?.focus();
+      }
+      if (event.key === "Escape") {
+        setSearchOpen(false);
+        searchInputRef.current?.blur();
       }
     };
     window.addEventListener("keydown", focusSearch);
@@ -280,12 +286,7 @@ function App() {
           restoreLocalBackup(contents);
           setData(contents.financeData);
           setProfile(contents.profile);
-          setSettings({
-            ...defaultSettings,
-            ...contents.settings,
-            fontFamily: contents.settings.fontFamily === "segoe" || contents.settings.fontFamily === "arial" || contents.settings.fontFamily === "georgia" ? contents.settings.fontFamily : "system",
-            fontSize: contents.settings.fontSize === "small" || contents.settings.fontSize === "large" ? contents.settings.fontSize : "medium",
-          });
+          setSettings(contents.settings);
           setReadNotificationIds(contents.readNotificationIds);
           setModal(null);
           setFormError("");
@@ -429,6 +430,30 @@ function App() {
     const matchType = filterType === "All" || item.type === filterType.toLowerCase();
     return matchQuery && matchType;
   }).sort((a, b) => b.date.localeCompare(a.date));
+
+  const searchResults = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) return [];
+
+    const sections = navItems
+      .filter(({ title }) => title.toLowerCase().includes(normalized))
+      .map(({ title }) => ({ kind: "Section", title, detail: "Open page", section: title }));
+    const transactions = data.transactions
+      .filter((item) => `${item.name} ${item.category} ${item.method} ${item.note} ${item.amount} ${item.date}`.toLowerCase().includes(normalized))
+      .slice(0, 5)
+      .map((item) => ({ kind: "Transaction", title: item.name, detail: `${item.category} · ${formatMoney(item.amount)}`, section: "Transactions" as Section }));
+    const budgets = data.budgets
+      .filter((item) => item.category.toLowerCase().includes(normalized))
+      .map((item) => ({ kind: "Budget", title: item.category, detail: `Monthly limit · ${formatMoney(item.limit)}`, section: "Budgets" as Section }));
+    const goals = data.goals
+      .filter((item) => item.name.toLowerCase().includes(normalized))
+      .map((item) => ({ kind: "Goal", title: item.name, detail: `${formatMoney(item.saved)} of ${formatMoney(item.target)}`, section: "Goals" as Section }));
+    const bills = data.bills
+      .filter((item) => `${item.name} ${item.category}`.toLowerCase().includes(normalized))
+      .map((item) => ({ kind: "Bill", title: item.name, detail: `${item.category} · ${formatMoney(item.amount)}`, section: "Bills & subscriptions" as Section }));
+
+    return [...sections, ...transactions, ...budgets, ...goals, ...bills].slice(0, 8);
+  }, [query, data.transactions, data.budgets, data.goals, data.bills]);
 
   const changeSection = (next: Section) => {
     setSection(next);
@@ -678,7 +703,7 @@ function App() {
   if (!authenticatedEmail || !profile) return <AuthScreen onContinue={handleAuth} error={formError} dark={dark} />;
 
   return (
-    <div className={`app-shell ${dark ? "dark" : ""} font-family-${settings.fontFamily} font-size-${settings.fontSize}`}>
+    <div className={`app-shell ${dark ? "dark" : ""}`}>
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <BrandLogo />
         <div className="workspace-label">WORKSPACE</div>
@@ -720,7 +745,41 @@ function App() {
         <header className="topbar">
           <div className="topbar-left"><button className="icon-btn mobile-menu" aria-label="Open menu" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div className="breadcrumb"><span className="breadcrumb-workspace">Workspace</span><ChevronRight size={14} /><strong>{section}</strong></div></div>
           <div className="topbar-actions">
-            <label className="search-box"><Search size={16} /><input ref={searchInputRef} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") changeSection("Transactions"); }} placeholder="Search anything..." aria-label="Search transactions" /><kbd>Ctrl K</kbd></label>
+            <div className="global-search">
+              <div className="search-box">
+                <Search size={16} />
+                <input
+                  ref={searchInputRef}
+                  value={query}
+                  onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }}
+                  onFocus={() => setSearchOpen(true)}
+                  onBlur={() => window.setTimeout(() => setSearchOpen(false), 120)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      if (searchResults.length) {
+                        changeSection(searchResults[0].section);
+                        setSearchOpen(false);
+                      } else if (query.trim()) {
+                        changeSection("Transactions");
+                        setSearchOpen(false);
+                      }
+                    }
+                  }}
+                  placeholder="Search anything..."
+                  aria-label="Search workspace"
+                  autoComplete="off"
+                />
+                {query ? <button type="button" className="search-clear" aria-label="Clear search" onMouseDown={(event) => event.preventDefault()} onClick={() => { setQuery(""); setSearchOpen(true); searchInputRef.current?.focus(); }}><X size={14} /></button> : <kbd>Ctrl K</kbd>}
+              </div>
+              {searchOpen && query.trim() && <div className="search-results" role="listbox" aria-label="Search results">
+                {searchResults.length ? searchResults.map((result, index) => <button type="button" role="option" aria-selected={index === 0} key={`${result.kind}-${result.title}-${result.section}`} onMouseDown={(event) => event.preventDefault()} onClick={() => { changeSection(result.section); setSearchOpen(false); }}>
+                  <span className="search-result-icon">{result.kind === "Transaction" ? <ArrowDownLeft size={15} /> : result.kind === "Budget" ? <Wallet size={15} /> : result.kind === "Goal" ? <Target size={15} /> : result.kind === "Bill" ? <CalendarDays size={15} /> : <LayoutDashboard size={15} />}</span>
+                  <span className="search-result-copy"><strong>{result.title}</strong><small>{result.detail}</small></span>
+                  <span className="search-result-kind">{result.kind}</span>
+                </button>) : <div className="search-empty"><Search size={16} /><span>No matches for "{query.trim()}"</span></div>}
+              </div>}
+            </div>
             <button className="icon-btn theme-toggle" aria-label="Toggle color theme" onClick={() => handleSettingsSave({ ...settings, theme: dark ? "light" : "dark" })}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
             <button className="icon-btn notification-btn" aria-label={`Notifications${notifications.filter((item) => !readNotificationIds.includes(item.id)).length ? `, ${notifications.filter((item) => !readNotificationIds.includes(item.id)).length} unread` : ""}`} onClick={() => openModal("notifications")}><Bell size={18} />{notifications.some((item) => !readNotificationIds.includes(item.id)) && <span />}</button>
             <button className="user-avatar" type="button" aria-label="Open profile" title="Open profile" aria-haspopup="dialog" onClick={() => openModal("profile")}><ProfileAvatarContents profile={profile} /></button>
@@ -1106,11 +1165,12 @@ function GoalCard({ goal, index, data, setData, setGoalTarget, setModal, confirm
 
 type BillOccurrenceRow = { bill: Bill; occurrence: BillOccurrence };
 
-function BillOccurrenceList({ rows, editBill, markBillPaid, deleteBill }: {
+function BillOccurrenceList({ rows, editBill, markBillPaid, deleteBill, showManagementActions = true }: {
   rows: BillOccurrenceRow[];
   editBill: (bill: Bill) => void;
   markBillPaid: (bill: Bill, due: string) => void;
   deleteBill: (id: string) => void;
+  showManagementActions?: boolean;
 }) {
   const today = localDateKey();
   const latestDueByBill = new Map<string, string>();
@@ -1127,15 +1187,18 @@ function BillOccurrenceList({ rows, editBill, markBillPaid, deleteBill }: {
     const status = occurrence.paid ? "Paid" : isOverdue ? `Overdue by ${daysOverdue} day${daysOverdue === 1 ? "" : "s"}` : daysUntilDue === 0 ? "Due today" : `Due in ${daysUntilDue} day${daysUntilDue === 1 ? "" : "s"}`;
     const statusClass = occurrence.paid ? "paid" : isOverdue ? "overdue" : "due";
     const isLatest = latestDueByBill.get(bill.id) === occurrence.due;
+    const canManageBill = isLatest || !occurrence.paid;
     return <div className="bill-item" key={`${bill.id}-${occurrence.due}`}>
       <div className="bill-calendar"><span>{new Date(`${occurrence.due}T00:00:00`).toLocaleDateString("en", { month: "short" })}</span><strong>{new Date(`${occurrence.due}T00:00:00`).getDate()}</strong></div>
       <div className="bill-main"><strong>{bill.name}</strong><span>{bill.category} · {bill.frequency}</span><span className={`mobile-bill-status ${statusClass}`}>{status}</span></div>
       <strong className="bill-item-amount">{formatMoney(bill.amount)}</strong>
       <span className={`bill-status ${statusClass}`}>{status}</span>
       <div className="bill-row-actions">
-        {isLatest && <button className="icon-btn small-icon-btn" title={`Edit ${bill.name}`} aria-label={`Edit ${bill.name}`} onClick={() => editBill(bill)}><Pencil size={15} /></button>}
-        <button className={`icon-btn small-icon-btn bill-action-icon ${occurrence.paid ? "bill-action-undo" : ""}`} type="button" title={occurrence.paid ? "Undo mark paid" : "Mark paid"} aria-label={occurrence.paid ? `Undo mark paid for ${bill.name}` : `Mark ${bill.name} paid`} onClick={() => markBillPaid(bill, occurrence.due)}>{occurrence.paid ? <RotateCcw size={15} /> : <Check size={16} />}</button>
-        {isLatest && <button className="icon-btn small-icon-btn delete-bill" title={`Delete ${bill.name}`} aria-label={`Delete ${bill.name}`} onClick={() => deleteBill(bill.id)}><Trash2 size={15} /></button>}
+        {showManagementActions && canManageBill && <button className="icon-btn small-icon-btn" title={`Edit ${bill.name}`} aria-label={`Edit ${bill.name}`} onClick={() => editBill(bill)}><Pencil size={15} /></button>}
+        <button className={`icon-btn small-icon-btn bill-action-icon ${occurrence.paid ? "bill-action-undo" : ""}`} type="button" title={occurrence.paid ? "Undo mark paid" : "Mark paid"} aria-label={occurrence.paid ? `Undo mark paid for ${bill.name}` : `Mark ${bill.name} paid`} onClick={() => markBillPaid(bill, occurrence.due)}>
+          {occurrence.paid ? <RotateCcw size={15} /> : <Check size={16} />}
+        </button>
+        {showManagementActions && canManageBill && <button className="icon-btn small-icon-btn delete-bill" title={`Delete ${bill.name}`} aria-label={`Delete ${bill.name}`} onClick={() => deleteBill(bill.id)}><Trash2 size={15} /></button>}
       </div>
     </div>;
   })}</div>;
@@ -1178,7 +1241,7 @@ function BillHistory({ data, showBills, editBill, markBillPaid, deleteBill }: { 
     <PageHeading eyebrow="PAST PAYMENTS" title="Bill history" description="Review previously marked-paid recurring bills." action={<button className="button button-outline" onClick={showBills}><CalendarDays size={16} /> Back to bills</button>} />
     <div className="panel bills-table-panel">
       <div className="panel-heading"><div><h2>Paid history</h2><p>These entries are recorded expenses, not payments made by Finora.</p></div><span className="result-count">{paidRows.length} payments</span></div>
-      {paidRows.length ? <BillOccurrenceList rows={paidRows} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} /> : <EmptyState text="Paid bill history will appear here." />}
+      {paidRows.length ? <BillOccurrenceList rows={paidRows} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} showManagementActions={false} /> : <EmptyState text="Paid bill history will appear here." />}
     </div>
   </>;
 }
@@ -1456,11 +1519,7 @@ function SettingsForm({ settings, onSave, onCancel, onClearData, onExportBackup,
     }
   };
   return <form className="modal-form settings-form" onSubmit={(event) => { event.preventDefault(); onSave(draft); }}>
-    <div className="form-grid">
-      <label className="form-label">Appearance<select value={draft.theme} onChange={(event) => setDraft({ ...draft, theme: event.currentTarget.value as UserSettings["theme"] })}><option value="light">Light mode</option><option value="dark">Dark mode</option></select></label>
-      <label className="form-label">Font type<select value={draft.fontFamily} onChange={(event) => setDraft({ ...draft, fontFamily: event.currentTarget.value as UserSettings["fontFamily"] })}><option value="system">System default</option><option value="segoe">Segoe UI</option><option value="arial">Arial</option><option value="georgia">Georgia</option></select></label>
-      <label className="form-label full-field">Font size<select value={draft.fontSize} onChange={(event) => setDraft({ ...draft, fontSize: event.currentTarget.value as UserSettings["fontSize"] })}><option value="small">Small</option><option value="medium">Medium (default)</option><option value="large">Large</option></select></label>
-    </div>
+    <label className="form-label">Appearance<select value={draft.theme} onChange={(event) => setDraft({ ...draft, theme: event.currentTarget.value as UserSettings["theme"] })}><option value="light">Light mode</option><option value="dark">Dark mode</option></select></label>
     <div className="settings-group"><strong>In-app notifications</strong><label className="setting-toggle"><span><BellRing size={16} /><span><b>Bill reminders</b><small>Show bills due within the next seven days</small></span></span><input type="checkbox" checked={draft.billReminders} onChange={(event) => setDraft({ ...draft, billReminders: event.currentTarget.checked })} /></label><label className="setting-toggle"><span><Wallet size={16} /><span><b>Budget alerts</b><small>Alert at 75%, 90%, and 100% of a category limit</small></span></span><input type="checkbox" checked={draft.budgetAlerts} onChange={(event) => setDraft({ ...draft, budgetAlerts: event.currentTarget.checked })} /></label></div>
     <p className="settings-note">These preferences are saved in this browser. Finora does not send push or email notifications.</p>
     <div className="settings-security-zone"><div><strong>Security</strong><p>Change the PIN used to open this local account. Your current PIN is required.</p></div><button className="button button-outline" type="button" onClick={() => { setPinEditorOpen(!pinEditorOpen); setPinError(""); }} aria-expanded={pinEditorOpen}>Reset 4-digit PIN</button></div>
