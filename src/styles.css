@@ -2852,3 +2852,46 @@ html.dark, html.dark body { background: #0b1120; color-scheme: dark; }
 .dark .contact-email-preview { border-color: #27354f; background: #182338; }
 .dark .contact-email-preview-head { border-bottom-color: #27354f; }
 .dark .contact-email-preview-body { background: #131c2e; }
+
+
+/* Mark bill paid modal & paid-account meta */
+.pay-bill-summary {
+  margin-bottom: 14px;
+  padding: 13px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+.pay-bill-summary > div { min-width: 0; display: grid; gap: 3px; }
+.pay-bill-summary > div strong { font-size: 13.5px; color: var(--text); overflow-wrap: break-word; }
+.pay-bill-summary > div span { font-size: 11.5px; color: var(--muted); }
+.pay-bill-amount {
+  flex: 0 0 auto;
+  font: 700 17px "Segoe UI", sans-serif;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pay-bill-note {
+  margin: 10px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.pay-bill-note svg { flex: 0 0 auto; color: #28a977; }
+.bill-paid-meta {
+  display: block;
+  color: #29865f !important;
+  font-size: 11px !important;
+  font-weight: 500;
+  overflow-wrap: break-word;
+}
+.dark .pay-bill-summary { border-color: #27354f; background: #182338; }
+.dark .bill-paid-meta { color: #66dfa9 !important; }

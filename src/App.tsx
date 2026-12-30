@@ -28,12 +28,13 @@ import { ContactPage } from "./components/ContactPage";
 import { CustomSelect } from "./components/CustomSelect";
 import { DISMISSED_NOTIFICATION_PREFIX, NotificationsPanel } from "./components/NotificationsPanel";
 import { OverviewPage } from "./components/OverviewPage";
+import { type PayBillDetails, PayBillModal } from "./components/PayBillModal";
 import { UpgradedProfileForm, UpgradedSettingsForm } from "./components/ProfileSettingsModals";
 import { WelcomeModal } from "./components/WelcomeModal";
 import type { Account, BackupContents, Bill, BillOccurrence, Budget, FinanceData, FinanceNotification, Goal as SavingsGoal, Transaction, UserProfile, UserSettings } from "./types";
 
 type Section = "Overview" | "Accounts" | "Account details" | "Transactions" | "Budgets" | "Goals" | "Completed goals" | "Bills & subscriptions" | "Bill history" | "Reports" | "About" | "Contact";
-type Modal = "welcome" | "transaction" | "account" | "receipt" | "goal" | "bill" | "contribute" | "editSaved" | "budget" | "profile" | "settings" | "notifications" | "loveLetter" | "backupExport" | "backupRestore" | null;
+type Modal = "welcome" | "transaction" | "account" | "receipt" | "goal" | "bill" | "payBill" | "contribute" | "editSaved" | "budget" | "profile" | "settings" | "notifications" | "loveLetter" | "backupExport" | "backupRestore" | null;
 type Period = "Week" | "Month" | "Quarter" | "Year";
 type Confirmation = {
   title: string;
@@ -93,6 +94,7 @@ function App() {
   const [goalTarget, setGoalTarget] = useState<SavingsGoal | null>(null);
   const [goalCelebration, setGoalCelebration] = useState<{ goalId: string; key: number } | null>(null);
   const [billTarget, setBillTarget] = useState<Bill | null>(null);
+  const [billPayTarget, setBillPayTarget] = useState<{ bill: Bill; due: string } | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
   const [notice, setNotice] = useState("");
@@ -245,6 +247,7 @@ function App() {
     setModal(null);
     setGoalTarget(null);
     setBillTarget(null);
+    setBillPayTarget(null);
     setAccountTarget(null);
     setReceiptTarget(null);
     setFormError("");
@@ -928,33 +931,54 @@ function App() {
   const markBillPaid = (bill: Bill, due: string) => {
     const occurrence = getBillOccurrences(bill).find((item) => item.due === due);
     if (!occurrence) return;
+    if (occurrence.paid) {
+      const occurrences = getBillOccurrences(bill).map((item): BillOccurrence => item.due === due
+        ? { ...item, paid: false, paymentTransactionId: undefined }
+        : item);
+      const bills = data.bills.map((item) => item.id === bill.id ? {
+        ...item,
+        occurrences,
+        paid: due === bill.due ? false : item.paid,
+        paymentTransactionId: due === bill.due ? undefined : item.paymentTransactionId,
+      } : item);
+      const transactions = data.transactions.filter((item) => item.id !== occurrence.paymentTransactionId);
+      persist({ ...data, bills, transactions }, "Bill marked unpaid");
+      return;
+    }
+    setBillPayTarget({ bill, due });
+    openModal("payBill");
+  };
+
+  const confirmPayBill = (details: PayBillDetails) => {
+    if (!billPayTarget) return;
+    const { bill, due } = billPayTarget;
+    const occurrence = getBillOccurrences(bill).find((item) => item.due === due);
+    if (!occurrence) return;
     const transactionId = createId();
     const occurrences = getBillOccurrences(bill).map((item): BillOccurrence => item.due === due
-      ? { ...item, paid: !occurrence.paid, paymentTransactionId: occurrence.paid ? undefined : transactionId }
+      ? { ...item, paid: true, paymentTransactionId: transactionId }
       : item);
     const bills = data.bills.map((item) => item.id === bill.id ? {
       ...item,
       occurrences,
-      paid: due === bill.due ? !occurrence.paid : item.paid,
-      paymentTransactionId: due === bill.due
-        ? occurrence.paid ? undefined : transactionId
-        : item.paymentTransactionId,
+      paid: due === bill.due ? true : item.paid,
+      paymentTransactionId: due === bill.due ? transactionId : item.paymentTransactionId,
     } : item);
-    const transactions = occurrence.paid
-      ? data.transactions.filter((item) => item.id !== occurrence.paymentTransactionId)
-      : [{
-        id: transactionId,
-        name: bill.name,
-        category: bill.category === "Housing" ? "Rent & housing" : bill.category,
-        type: "expense" as const,
-        amount: bill.amount,
-        date: localDateKey(),
-        method: "Bank transfer",
-        note: `${bill.frequency} bill`,
-        ...(getDefaultAccountId(accounts) ? { accountId: getDefaultAccountId(accounts) } : {}),
-        referenceId: generateReferenceId(localDateKey()),
-      }, ...data.transactions];
-    persist({ ...data, bills, transactions }, occurrence.paid ? "Bill marked unpaid" : "Bill paid and recorded as an expense");
+    const newTx: Transaction = {
+      id: transactionId,
+      name: bill.name,
+      category: bill.category === "Housing" ? "Rent & housing" : bill.category,
+      type: "expense",
+      amount: bill.amount,
+      date: details.date,
+      method: details.method,
+      ...(details.upiApp ? { upiApp: details.upiApp } : {}),
+      note: `${bill.frequency} bill`,
+      ...(details.accountId ? { accountId: details.accountId } : {}),
+      referenceId: details.referenceId || generateReferenceId(details.date),
+    };
+    if (!persist({ ...data, bills, transactions: [newTx, ...data.transactions] }, "Bill paid and recorded as an expense")) return;
+    closeModal();
   };
 
   const deleteTransaction = (id: string) => {
@@ -1198,13 +1222,24 @@ function App() {
           {section === "Contact" && profile && <ContactPage profile={profile} theme={settings.theme} onNotify={showNotice} />}
         </div>
       </main>
-      {modal && <ModalDialog title={modal === "welcome" ? "Welcome to Finora" : modal === "transaction" ? editing?.id ? "Edit transaction" : editing?.type === "transfer" ? "Transfer between accounts" : "Add transaction" : modal === "account" ? accountTarget ? "Edit account" : "Add an account" : modal === "receipt" ? "Transaction details" : modal === "goal" ? goalTarget ? "Edit goal" : "Create a savings goal" : modal === "bill" ? billTarget ? "Edit recurring payment" : "Add a recurring bill" : modal === "contribute" ? `Add to ${goalTarget?.name}` : modal === "editSaved" ? `Edit saved amount for ${goalTarget?.name}` : modal === "budget" ? "Add a category budget" : modal === "profile" ? "Your profile" : modal === "settings" ? "Settings" : modal === "loveLetter" ? "Karthik - Love letter ❤️" : modal === "backupExport" ? "Create encrypted backup" : modal === "backupRestore" ? "Restore from backup" : "Notifications"} onClose={modal === "welcome" ? handleWelcomeSkip : closeModal} className={modal === "welcome" ? "welcome-modal" : modal === "notifications" ? "notification-modal" : modal === "receipt" ? "receipt-modal" : modal === "loveLetter" ? "love-letter-modal" : modal === "backupExport" || modal === "backupRestore" ? "backup-modal" : ""}>
+      {modal && <ModalDialog title={modal === "welcome" ? "Welcome to Finora" : modal === "transaction" ? editing?.id ? "Edit transaction" : editing?.type === "transfer" ? "Transfer between accounts" : "Add transaction" : modal === "account" ? accountTarget ? "Edit account" : "Add an account" : modal === "receipt" ? "Transaction details" : modal === "goal" ? goalTarget ? "Edit goal" : "Create a savings goal" : modal === "bill" ? billTarget ? "Edit recurring payment" : "Add a recurring bill" : modal === "payBill" ? "Mark bill paid" : modal === "contribute" ? `Add to ${goalTarget?.name}` : modal === "editSaved" ? `Edit saved amount for ${goalTarget?.name}` : modal === "budget" ? "Add a category budget" : modal === "profile" ? "Your profile" : modal === "settings" ? "Settings" : modal === "loveLetter" ? "Karthik - Love letter ❤️" : modal === "backupExport" ? "Create encrypted backup" : modal === "backupRestore" ? "Restore from backup" : "Notifications"} onClose={modal === "welcome" ? handleWelcomeSkip : closeModal} className={modal === "welcome" ? "welcome-modal" : modal === "notifications" ? "notification-modal" : modal === "receipt" ? "receipt-modal" : modal === "loveLetter" ? "love-letter-modal" : modal === "backupExport" || modal === "backupRestore" ? "backup-modal" : ""}>
         {modal === "welcome" && profile && <WelcomeModal fullName={profile.fullName} onSave={handleWelcomeSave} onSkip={handleWelcomeSkip} />}
         {modal === "transaction" && <TransactionForm editing={editing} accounts={accounts} upiApps={upiAppOptions} onSubmit={saveTransaction} onCancel={closeModal} error={formError} />}
         {modal === "account" && <AccountForm account={accountTarget} hasAccounts={accounts.length > 0} onSubmit={saveAccount} onCancel={closeModal} error={formError} />}
         {modal === "receipt" && receiptTarget && <TransactionReceiptModal transaction={receiptTarget} accounts={accounts} onEdit={(item) => { setEditing(item); setReceiptTarget(null); openModal("transaction"); }} onDelete={(id) => { closeModal(); deleteTransaction(id); }} onNotify={showNotice} />}
         {modal === "goal" && <GoalForm goal={goalTarget} onSubmit={saveGoal} onCancel={closeModal} error={formError} />}
         {modal === "bill" && <BillForm bill={billTarget} onSubmit={saveBill} onCancel={closeModal} error={formError} />}
+        {modal === "payBill" && billPayTarget && (
+          <PayBillModal
+            bill={billPayTarget.bill}
+            due={billPayTarget.due}
+            accounts={accounts}
+            upiApps={upiAppOptions}
+            onSubmit={confirmPayBill}
+            onCancel={closeModal}
+            error={formError}
+          />
+        )}
         {modal === "contribute" && <ContributionForm onSubmit={contribute} onCancel={closeModal} error={formError} />}
         {modal === "editSaved" && <SavedAmountForm goal={goalTarget} onSubmit={editSavedAmount} onCancel={closeModal} error={formError} />}
         {modal === "budget" && <BudgetForm budgets={data.budgets} onSubmit={saveBudget} onCancel={closeModal} error={formError} />}
@@ -1519,8 +1554,10 @@ function GoalCard({ goal, index, data, setData, setGoalTarget, setModal, confirm
 
 type BillOccurrenceRow = { bill: Bill; occurrence: BillOccurrence };
 
-function BillOccurrenceList({ rows, editBill, markBillPaid, deleteBill, showManagementActions = true }: {
+function BillOccurrenceList({ rows, accounts, transactions, editBill, markBillPaid, deleteBill, showManagementActions = true }: {
   rows: BillOccurrenceRow[];
+  accounts: Account[];
+  transactions: Transaction[];
   editBill: (bill: Bill) => void;
   markBillPaid: (bill: Bill, due: string) => void;
   deleteBill: (id: string) => void;
@@ -1542,9 +1579,18 @@ function BillOccurrenceList({ rows, editBill, markBillPaid, deleteBill, showMana
     const statusClass = occurrence.paid ? "paid" : isOverdue ? "overdue" : "due";
     const isLatest = latestDueByBill.get(bill.id) === occurrence.due;
     const canManageBill = isLatest || !occurrence.paid;
+    const paymentTx = occurrence.paid && occurrence.paymentTransactionId
+      ? transactions.find((tx) => tx.id === occurrence.paymentTransactionId)
+      : undefined;
+    const paidMeta = paymentTx
+      ? [
+          paymentTx.accountId ? findAccountLabel(paymentTx.accountId, accounts) : "Unassigned",
+          paymentTx.upiApp ? `${paymentTx.method} · ${paymentTx.upiApp}` : paymentTx.method,
+        ].join(" · ")
+      : "";
     return <div className="bill-item" key={`${bill.id}-${occurrence.due}`}>
       <div className="bill-calendar"><span>{new Date(`${occurrence.due}T00:00:00`).toLocaleDateString("en", { month: "short" })}</span><strong>{new Date(`${occurrence.due}T00:00:00`).getDate()}</strong></div>
-      <div className="bill-main"><strong>{bill.name}</strong><span>{bill.category} · {bill.frequency}</span><span className={`mobile-bill-status ${statusClass}`}>{status}</span></div>
+      <div className="bill-main"><strong>{bill.name}</strong><span>{bill.category} · {bill.frequency}</span>{paidMeta && <span className="bill-paid-meta">{paidMeta}</span>}<span className={`mobile-bill-status ${statusClass}`}>{status}</span></div>
       <strong className="bill-item-amount">{formatMoney(bill.amount)}</strong>
       <span className={`bill-status ${statusClass}`}>{status}</span>
       <div className="bill-row-actions">
@@ -1581,8 +1627,8 @@ function Bills({ data, addBill, showHistory, editBill, markBillPaid, deleteBill 
     <div className="panel bills-table-panel">
       <div className="panel-heading"><div><h2>Active recurring payments</h2><p>Marking a bill paid adds one expense record; it does not make a payment.</p></div><span className="result-count">{data.bills.length} bills</span></div>
       {data.bills.length ? <div className="bill-occurrence-groups">
-        {overdueRows.length > 0 && <section className="bill-occurrence-group overdue-occurrence-group"><h3>Overdue ({overdueRows.length})</h3><BillOccurrenceList rows={overdueRows} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} /></section>}
-        {upcomingRows.length > 0 && <section className="bill-occurrence-group"><h3>Upcoming ({upcomingRows.length})</h3><BillOccurrenceList rows={upcomingRows} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} /></section>}
+        {overdueRows.length > 0 && <section className="bill-occurrence-group overdue-occurrence-group"><h3>Overdue ({overdueRows.length})</h3><BillOccurrenceList rows={overdueRows} accounts={data.accounts ?? []} transactions={data.transactions} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} /></section>}
+        {upcomingRows.length > 0 && <section className="bill-occurrence-group"><h3>Upcoming ({upcomingRows.length})</h3><BillOccurrenceList rows={upcomingRows} accounts={data.accounts ?? []} transactions={data.transactions} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} /></section>}
       </div> : <EmptyState text="No bills yet. Add a recurring payment to get reminders." />}
     </div>
     <div className="info-note"><ShieldCheck size={17} /><span><strong>Payments stay in your hands.</strong> Finora tracks due dates; it does not connect to your bank or make payments.</span></div>
@@ -1598,7 +1644,7 @@ function BillHistory({ data, showBills, editBill, markBillPaid, deleteBill }: { 
     <PageHeading eyebrow="PAST PAYMENTS" title="Bill history" description="Review previously marked-paid recurring bills." action={<button className="button button-outline" onClick={showBills}><CalendarDays size={16} /> Back to bills</button>} />
     <div className="panel bills-table-panel">
       <div className="panel-heading"><div><h2>Paid history</h2><p>These entries are recorded expenses, not payments made by Finora.</p></div><span className="result-count">{paidRows.length} payments</span></div>
-      {paidRows.length ? <BillOccurrenceList rows={paidRows} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} showManagementActions={false} /> : <EmptyState text="Paid bill history will appear here." />}
+      {paidRows.length ? <BillOccurrenceList rows={paidRows} accounts={data.accounts ?? []} transactions={data.transactions} editBill={editBill} markBillPaid={markBillPaid} deleteBill={deleteBill} showManagementActions={false} /> : <EmptyState text="Paid bill history will appear here." />}
     </div>
   </>;
 }
