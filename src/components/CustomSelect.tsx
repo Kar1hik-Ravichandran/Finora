@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 
 export type SelectOption = {
@@ -22,6 +23,15 @@ type CustomSelectProps = {
   compact?: boolean;
 };
 
+type MenuPosition = {
+  top?: number;
+  bottom?: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+  openUpward: boolean;
+};
+
 export function CustomSelect({
   options,
   value: controlledValue,
@@ -40,7 +50,7 @@ export function CustomSelect({
   const currentValue = isControlled ? controlledValue : internalValue;
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [openUpward, setOpenUpward] = useState(false);
+  const [menuPos, setMenuPos] = useState<MenuPosition | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -55,16 +65,16 @@ export function CustomSelect({
   const selectedIndex = options.findIndex((opt) => opt.value === currentValue);
   const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : undefined;
 
-  const close = (returnFocus = false) => {
+  const close = useCallback((returnFocus = false) => {
     setOpen(false);
     if (returnFocus) triggerRef.current?.focus();
-  };
+  }, []);
 
-  const selectOption = (opt: SelectOption) => {
+  const selectOption = useCallback((opt: SelectOption) => {
     if (!isControlled) setInternalValue(opt.value);
     onChange?.(opt.value);
     close(true);
-  };
+  }, [isControlled, onChange, close]);
 
   const openMenu = () => {
     if (disabled || !options.length) return;
@@ -72,23 +82,50 @@ export function CustomSelect({
     setOpen(true);
   };
 
+  const updateMenuPosition = useCallback(() => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const gap = 6;
+    const viewportMargin = 10;
+    const desiredHeight = Math.min(options.length * 42 + 12, 240);
+    const spaceBelow = window.innerHeight - rect.bottom - gap - viewportMargin;
+    const spaceAbove = rect.top - gap - viewportMargin;
+    const shouldFlipUp = spaceBelow < Math.min(desiredHeight, 180) && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(120, Math.min(240, shouldFlipUp ? spaceAbove : spaceBelow));
+    const width = Math.min(Math.max(rect.width, 160), window.innerWidth - viewportMargin * 2);
+    const left = Math.min(Math.max(viewportMargin, rect.left), window.innerWidth - viewportMargin - width);
+
+    setMenuPos({
+      ...(shouldFlipUp
+        ? { bottom: window.innerHeight - rect.top + gap }
+        : { top: rect.bottom + gap }),
+      left,
+      width,
+      maxHeight,
+      openUpward: shouldFlipUp,
+    });
+  }, [options.length]);
+
   useLayoutEffect(() => {
-    if (!open || !rootRef.current) return;
-    const rect = rootRef.current.getBoundingClientRect();
-    const modalEl = rootRef.current.closest(".modal");
-    const containerBottom = modalEl ? modalEl.getBoundingClientRect().bottom : window.innerHeight;
-    const spaceBelow = containerBottom - rect.bottom;
-    const estimatedHeight = Math.min(options.length * 42 + 12, 240);
-    setOpenUpward(spaceBelow < estimatedHeight && rect.top > estimatedHeight);
-  }, [open, options.length]);
+    if (!open) {
+      setMenuPos(null);
+      return;
+    }
+    updateMenuPosition();
+  }, [open, updateMenuPosition]);
 
   useEffect(() => {
     if (!open) return;
 
     const handlePointerDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || listRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+
+    const handleScrollOrResize = (event: Event) => {
+      if (event.type === "scroll" && listRef.current?.contains(event.target as Node)) return;
+      updateMenuPosition();
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -124,17 +161,71 @@ export function CustomSelect({
 
     document.addEventListener("mousedown", handlePointerDown);
     window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("resize", handleScrollOrResize);
+    window.addEventListener("scroll", handleScrollOrResize, true);
     return () => {
       document.removeEventListener("mousedown", handlePointerDown);
       window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("resize", handleScrollOrResize);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
     };
-  }, [open, activeIndex, options]);
+  }, [open, activeIndex, options, close, selectOption, updateMenuPosition]);
 
   useEffect(() => {
     if (!open || !listRef.current) return;
     const item = listRef.current.children[activeIndex] as HTMLElement | undefined;
     item?.scrollIntoView({ block: "nearest" });
   }, [open, activeIndex]);
+
+  const menuStyle: CSSProperties | undefined = menuPos
+    ? {
+        position: "fixed",
+        zIndex: 60,
+        top: menuPos.top,
+        bottom: menuPos.bottom,
+        left: menuPos.left,
+        right: "auto",
+        width: menuPos.width,
+        maxHeight: menuPos.maxHeight,
+      }
+    : undefined;
+
+  const menu = open && menuPos && typeof document !== "undefined"
+    ? createPortal(
+        <div
+          ref={listRef}
+          id={listboxId}
+          role="listbox"
+          style={menuStyle}
+          className={`custom-select-menu custom-select-portal ${menuPos.openUpward ? "open-upward" : ""}`}
+        >
+          {options.map((option, index) => {
+            const isSelected = option.value === currentValue;
+            const isActive = index === activeIndex;
+            return (
+              <button
+                key={option.value}
+                id={`${listboxId}-opt-${index}`}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                className={`custom-select-option ${isSelected ? "is-selected" : ""} ${isActive ? "is-active" : ""}`}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => selectOption(option)}
+              >
+                {option.icon && <span className="custom-select-option-icon">{option.icon}</span>}
+                <span className="custom-select-option-copy">
+                  <strong>{option.label}</strong>
+                  {option.description && <small>{option.description}</small>}
+                </span>
+                {isSelected && <Check size={14} className="custom-select-check" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>,
+        document.body,
+      )
+    : null;
 
   return (
     <div ref={rootRef} className={`custom-select ${open ? "is-open" : ""} ${compact ? "is-compact" : ""} ${className}`}>
@@ -166,39 +257,7 @@ export function CustomSelect({
         </span>
         <ChevronDown size={15} className="custom-select-chevron" aria-hidden="true" />
       </button>
-
-      {open && (
-        <div
-          ref={listRef}
-          id={listboxId}
-          role="listbox"
-          className={`custom-select-menu ${openUpward ? "open-upward" : ""}`}
-        >
-          {options.map((option, index) => {
-            const isSelected = option.value === currentValue;
-            const isActive = index === activeIndex;
-            return (
-              <button
-                key={option.value}
-                id={`${listboxId}-opt-${index}`}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                className={`custom-select-option ${isSelected ? "is-selected" : ""} ${isActive ? "is-active" : ""}`}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => selectOption(option)}
-              >
-                {option.icon && <span className="custom-select-option-icon">{option.icon}</span>}
-                <span className="custom-select-option-copy">
-                  <strong>{option.label}</strong>
-                  {option.description && <small>{option.description}</small>}
-                </span>
-                {isSelected && <Check size={14} className="custom-select-check" aria-hidden="true" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {menu}
     </div>
   );
 }

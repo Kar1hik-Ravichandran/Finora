@@ -1068,6 +1068,11 @@ h1, h2, h3, p { margin-top: 0; }
   box-shadow: 0 12px 32px rgba(17, 29, 54, .14), 0 2px 6px rgba(17, 29, 54, .06);
   animation: select-pop .14s cubic-bezier(.2, .8, .25, 1);
 }
+.custom-select-menu.custom-select-portal {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+}
 .custom-select-menu.open-upward { top: auto; bottom: calc(100% + 6px); }
 @keyframes select-pop {
   from { opacity: 0; transform: translateY(-4px) scale(.98); }
