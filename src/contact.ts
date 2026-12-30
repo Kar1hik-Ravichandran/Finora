@@ -9,24 +9,9 @@ export type ContactMessage = {
 
 export const CONTACT_EMAIL = "kar1hik.ravichandran@gmail.com";
 const APP_VERSION = "1.0";
-const MAX_SUBJECT_SNIPPET = 56;
 
 function normalizeNewlines(value: string) {
   return value.replace(/\r\n|\r|\n/g, "\r\n");
-}
-
-function buildSubjectSnippet(message?: string) {
-  if (!message) return "";
-  const firstLine = message
-    .split(/\r\n|\r|\n/)
-    .map((line) => line.replace(/\s+/g, " ").trim())
-    .find(Boolean) ?? "";
-  if (!firstLine) return "";
-  if (firstLine.length <= MAX_SUBJECT_SNIPPET) return firstLine;
-  const sliced = firstLine.slice(0, MAX_SUBJECT_SNIPPET - 1);
-  const lastSpace = sliced.lastIndexOf(" ");
-  const cleanCut = lastSpace > 24 ? sliced.slice(0, lastSpace) : sliced;
-  return `${cleanCut.trimEnd()}…`;
 }
 
 function formatTemplateDate(date: Date) {
@@ -41,54 +26,52 @@ function formatTemplateDate(date: Date) {
   }
 }
 
-export function formatContactSubject(topic: string, message?: string) {
-  const cleanTopic = topic.trim() || "Message";
-  const snippet = buildSubjectSnippet(message);
-  return snippet ? `[Finora · ${cleanTopic}] ${snippet}` : `[Finora · ${cleanTopic}]`;
+export function formatContactSubject(topic: string) {
+  const cleanTopic = topic.trim() || "Inquiry";
+  return `Finora — ${cleanTopic}`;
 }
 
 export function formatContactBody({ name, email, topic, message, diagnostics, sentAt }: ContactMessage) {
   const cleanName = name.trim();
   const cleanEmail = email.trim();
-  const cleanTopic = topic.trim() || "Message";
+  const cleanTopic = topic.trim() || "Inquiry";
   const cleanMessage = normalizeNewlines(message.trim());
 
   const lines = [
-    "Hi Karthik,",
+    "Dear Karthik,",
     "",
     cleanMessage,
     "",
-    "---",
-    "Message details",
-    `• Topic: ${cleanTopic}`,
-    `• From: ${cleanName} <${cleanEmail}>`,
-    ...(sentAt ? [`• Date: ${formatTemplateDate(sentAt)}`] : []),
+    "Sender Details",
+    `Name: ${cleanName}`,
+    `Email: ${cleanEmail}`,
+    `Topic: ${cleanTopic}`,
+    ...(sentAt ? [`Date: ${formatTemplateDate(sentAt)}`] : []),
   ];
 
   if (diagnostics?.trim()) {
-    lines.push("", "App & device info (no financial data)");
+    lines.push("", "Device Information");
     for (const line of normalizeNewlines(diagnostics.trim()).split("\r\n")) {
-      if (line.trim()) lines.push(`• ${line.trim()}`);
+      if (line.trim()) lines.push(line.trim());
     }
   }
 
   lines.push(
     "",
-    "Best regards,",
+    "Kind regards,",
     cleanName,
-    cleanEmail,
   );
   return lines.join("\r\n");
 }
 
 export function createContactMailto(contact: ContactMessage) {
-  const subject = formatContactSubject(contact.topic, contact.message);
+  const subject = formatContactSubject(contact.topic);
   const body = formatContactBody(contact);
   return `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 export function createGmailComposeUrl(contact: ContactMessage) {
-  const subject = formatContactSubject(contact.topic, contact.message);
+  const subject = formatContactSubject(contact.topic);
   const body = formatContactBody(contact);
   return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(CONTACT_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
@@ -96,7 +79,7 @@ export function createGmailComposeUrl(contact: ContactMessage) {
 export function formatContactPlainText(contact: ContactMessage) {
   return [
     `To: ${CONTACT_EMAIL}`,
-    `Subject: ${formatContactSubject(contact.topic, contact.message)}`,
+    `Subject: ${formatContactSubject(contact.topic)}`,
     "",
     formatContactBody(contact),
   ].join("\r\n");

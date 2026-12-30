@@ -73,7 +73,7 @@ export function ContactPage({ profile, theme, onNotify }: {
     }),
     [name, email, topic, message, diagnostics],
   );
-  const previewSubject = formatContactSubject(previewDraft.topic, message.trim() ? previewDraft.message : undefined);
+  const previewSubject = formatContactSubject(previewDraft.topic);
   const previewBody = formatContactBody(previewDraft);
 
   const validate = () => {

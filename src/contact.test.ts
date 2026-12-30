@@ -8,19 +8,12 @@ import {
 } from "./contact";
 
 describe("contact email draft", () => {
-  it("builds a concise subject line from the topic and message", () => {
-    expect(formatContactSubject("Bug report", "Dropdown looked clipped\non mobile"))
-      .toBe("[Finora · Bug report] Dropdown looked clipped");
-    expect(formatContactSubject("Feedback", "   "))
-      .toBe("[Finora · Feedback]");
-    const longMsg = "The monthly budget card overflows slightly when I use a very long category name on small screens.";
-    const subject = formatContactSubject("Bug report", longMsg);
-    expect(subject.startsWith("[Finora · Bug report] ")).toBe(true);
-    expect(subject.endsWith("…")).toBe(true);
-    expect(subject.length).toBeLessThan(82);
+  it("keeps the subject clean without including message text", () => {
+    expect(formatContactSubject("Bug report")).toBe("Finora — Bug report");
+    expect(formatContactSubject("   ")).toBe("Finora — Inquiry");
   });
 
-  it("encodes spaces and keeps plus signs as literal message content", () => {
+  it("encodes spaces, keeps plus signs literal, and formats a professional body", () => {
     const mailto = createContactMailto({
       name: "Karthik + Finora",
       email: "karthik+finora@example.com",
@@ -31,26 +24,25 @@ describe("contact email draft", () => {
     const parsed = new URL(mailto);
 
     expect(mailto).not.toContain("+");
-    expect(parsed.searchParams.get("subject")).toBe("[Finora · Suggestion] Line one");
+    expect(parsed.searchParams.get("subject")).toBe("Finora — Suggestion");
     expect(parsed.searchParams.get("body")).toBe([
-      "Hi Karthik,",
+      "Dear Karthik,",
       "",
       "Line one",
       "Line two",
       "",
-      "---",
-      "Message details",
-      "• Topic: Suggestion",
-      "• From: Karthik + Finora <karthik+finora@example.com>",
-      "• Date: 30 Dec 2026",
+      "Sender Details",
+      "Name: Karthik + Finora",
+      "Email: karthik+finora@example.com",
+      "Topic: Suggestion",
+      "Date: 30 Dec 2026",
       "",
-      "Best regards,",
+      "Kind regards,",
       "Karthik + Finora",
-      "karthik+finora@example.com",
     ].join("\r\n"));
   });
 
-  it("includes optional app diagnostics as structured bullet points", () => {
+  it("includes optional device information cleanly", () => {
     const body = formatContactBody({
       name: "Alex",
       email: "alex@example.com",
@@ -59,14 +51,14 @@ describe("contact email draft", () => {
       diagnostics: "App: Finora v1.0\r\nPlatform: Android (Chrome)\r\nTheme: dark",
     });
 
-    expect(body).toContain("App & device info (no financial data)");
-    expect(body).toContain("• App: Finora v1.0");
-    expect(body).toContain("• Platform: Android (Chrome)");
-    expect(body).toContain("• Theme: dark");
-    expect(body.endsWith("alex@example.com")).toBe(true);
+    expect(body).toContain("Device Information");
+    expect(body).toContain("App: Finora v1.0");
+    expect(body).toContain("Platform: Android (Chrome)");
+    expect(body).toContain("Theme: dark");
+    expect(body.endsWith("Kind regards,\r\nAlex")).toBe(true);
   });
 
-  it("builds a Gmail compose URL and copyable plain text draft", () => {
+  it("builds a Gmail compose URL and copyable plain text draft without leaking message into subject", () => {
     const payload = {
       name: "Alex",
       email: "alex@example.com",
@@ -75,12 +67,12 @@ describe("contact email draft", () => {
     };
     const gmailUrl = new URL(createGmailComposeUrl(payload));
     expect(gmailUrl.origin).toBe("https://mail.google.com");
-    expect(gmailUrl.searchParams.get("su")).toBe("[Finora · Feature request] Please add export filters.");
+    expect(gmailUrl.searchParams.get("su")).toBe("Finora — Feature request");
     expect(gmailUrl.searchParams.get("body")).toContain("Please add export filters.");
 
     const plain = formatContactPlainText(payload);
-    expect(plain).toContain("Subject: [Finora · Feature request] Please add export filters.");
-    expect(plain).toContain("• Topic: Feature request");
+    expect(plain).toContain("Subject: Finora — Feature request");
+    expect(plain).toContain("Topic: Feature request");
     expect(plain).toContain("Please add export filters.");
   });
 });
