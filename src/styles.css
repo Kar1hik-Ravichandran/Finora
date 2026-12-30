@@ -188,7 +188,7 @@ h1, h2, h3, p { margin-top: 0; }
 .category-legend strong { color: #414a5c; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .recent-panel { min-height: 230px; }
 .transaction-list { margin-top: 10px; }
-.transaction-row { min-height: 59px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+.transaction-row { min-height: 59px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
 .transaction-row:last-child { border-bottom: 0; }
 .transaction-icon { width: 32px; height: 32px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 8px; color: #7285d8; background: #eff1fe; font-size: 14px; }
 .icon-1 { color: #25a475; background: #eaf8f1; }
@@ -197,9 +197,9 @@ h1, h2, h3, p { margin-top: 0; }
 .icon-4 { color: #df7478; background: #fff0ef; }
 .transaction-details { display: grid; gap: 4px; flex: 1; min-width: 0; }
 .transaction-details strong { overflow: hidden; color: var(--text); font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.transaction-details > span { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.transaction-details > span { display: block; min-width: 0; overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .transaction-details > span i { width: 3px; height: 3px; display: inline-block; margin: 0 4px 2px; border-radius: 50%; background: #b3bac6; }
-.transaction-amount { color: #3a4355; font: 600 12.5px "Segoe UI", sans-serif; white-space: nowrap; }
+.transaction-amount { flex: 0 0 auto; margin-left: auto; color: #3a4355; font: 600 12.5px "Segoe UI", sans-serif; text-align: right; white-space: nowrap; }
 .transaction-amount.positive, .table-amount.positive { color: #219e70; }
 .upcoming-list { margin-top: 10px; }
 .upcoming-row { min-height: 59px; display: flex; align-items: center; gap: 9px; border-bottom: 1px solid var(--line); }
@@ -898,7 +898,7 @@ h1, h2, h3, p { margin-top: 0; }
 .passbook-row:hover .passbook-receipt-hint { opacity: 1; color: #526bd4; }
 
 /* Transaction row buttons & table account column */
-.transaction-row-btn { width: 100%; padding: 4px 6px; margin: 0 -6px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; text-align: left; border-radius: 6px; }
+.transaction-row-btn { width: calc(100% + 12px); padding: 4px 6px; margin: 0 -6px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; text-align: left; border-radius: 6px; }
 .transaction-row-btn:last-child { border-bottom: 0; }
 .transaction-row-btn:hover { background: var(--surface-soft); }
 .table-name-btn { display: flex; align-items: center; gap: 9px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; }
@@ -1220,12 +1220,20 @@ body { font-size: 13px; }
 .receipt-ref { font-size: 12px; }
 
 @media (max-width: 700px) {
+  body { font-size: 12.5px; }
   .search-box { width: 100%; height: 36px; }
-  .page-heading h1 { font-size: 24px; }
-  .panel-heading h2 { font-size: 14.5px; }
-  .metric-value { font-size: 20px; }
-  .mobile-bottom-nav button { font-size: 11px; gap: 3px; }
-  /* Prevent iOS Safari auto-zoom on form focus */
+  .page-heading h1 { font-size: 21px; }
+  .page-heading p { font-size: 12.5px; }
+  .panel-heading h2 { font-size: 13.5px; }
+  .panel-heading p { font-size: 12px; }
+  .modal-header h2 { font-size: 14.5px; }
+  .metric-value { font-size: 18px; }
+  .mobile-bottom-nav button { font-size: 10.5px; gap: 3px; }
+  .button { font-size: 12.5px; min-height: 36px; }
+  .form-label { font-size: 12px; }
+  .form-label > input:not([type="checkbox"]):not([type="radio"]),
+  .form-label select,
+  .custom-select-trigger,
   input[type="text"],
   input[type="email"],
   input[type="password"],
@@ -1235,27 +1243,57 @@ body { font-size: 13px; }
   input:not([type]),
   select,
   textarea {
-    font-size: 16px !important;
+    font-size: 13px !important;
   }
-  .search-box input { font-size: 14px !important; }
-  .account-date-range input { font-size: 13px !important; }
-  .account-hero-primary-actions .hero-btn { font-size: 12px; min-height: 42px; }
-  .account-hero-secondary-actions .hero-btn { font-size: 11px; min-height: 38px; }
+  .form-label > input:not([type="checkbox"]):not([type="radio"]),
+  .form-label select,
+  .custom-select-trigger {
+    height: 38px;
+  }
+  .custom-select.is-compact .custom-select-trigger { height: 34px; font-size: 12px !important; }
+  .custom-select-option,
+  .custom-select-option-copy strong { font-size: 12.5px; }
+  .custom-select-option-copy small { font-size: 11px; }
+  .type-toggle label { font-size: 12px; }
+  .search-box input { font-size: 12.5px !important; }
+  .account-date-range input { font-size: 12px !important; }
+  .account-hero-identity h1 { font-size: 18px; }
+  .account-hero-balance strong { font-size: 23px; }
+  .bank-card-balance strong { font-size: 19px; }
+  .account-hero-primary-actions .hero-btn { font-size: 12px; min-height: 40px; }
+  .account-hero-secondary-actions .hero-btn { font-size: 11px; min-height: 36px; }
+  .receipt-amount { font-size: 24px; }
+  .receipt-meta > div { font-size: 12.5px; }
+  .budget-overview-stats strong { font-size: 14px; }
+  .category-budget-values strong { font-size: 15.5px; }
+  .goals-summary .panel > strong { font-size: 15px; }
+  .goal-amounts strong { font-size: 16px; }
+  .bill-summary-card > strong { font-size: 17px; }
+  .report-stat > strong { font-size: 16px; }
+  .about-hero-brand h2 { font-size: 17px; }
+  .about-snapshot-item strong { font-size: 17px; }
+  .onboarding-copy h1 { font-size: 26px; }
+  .welcome-hero h3 { font-size: 16.5px; }
   .segmented button { font-size: 11px; padding: 5px 7px; }
+  .table-name-btn strong,
+  .bill-main strong { font-size: 13px !important; }
+  .table-amount,
+  .bill-item-amount { font-size: 13px !important; }
 }
 
 @media (max-width: 460px) {
   .global-search { width: clamp(112px, 38vw, 152px); flex: 0 1 152px; }
-  .metric-value { font-size: 18px; }
+  .page-heading h1 { font-size: 20px; }
+  .metric-value { font-size: 16.5px; }
   .segmented button { font-size: 10.5px; padding: 5px 6px; }
-  .panel-heading h2 { font-size: 13.5px; }
+  .panel-heading h2 { font-size: 13px; }
   .card-label { font-size: 11.5px; }
   .category-legend > div > span,
   .category-legend strong { font-size: 11.5px; }
   .bill-calendar { width: 38px; height: 40px; }
-  .table-name-btn strong { font-size: 12.5px; }
-  .transaction-amount, .table-amount { font-size: 12.5px !important; }
-  .custom-select-trigger { font-size: 14px; }
+  .table-name-btn strong,
+  .bill-main strong { font-size: 12.5px !important; }
+  .transaction-amount, .table-amount, .bill-item-amount { font-size: 12.5px !important; }
 }
 
 /* Mobile card-row layout for Transactions table (prevents text/amount overlap) */
@@ -2205,10 +2243,15 @@ body { font-size: 13px; }
 }
 
 @media (max-width: 700px) {
-  .overview-quick-actions { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .overview-quick-actions { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 7px; }
   .overview-quick-actions .button { padding: 0 8px; font-size: 12px; gap: 5px; }
-  .overview-summary-grid .balance-card { grid-column: 1 / -1; min-height: 112px; }
-  .overview-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .overview-summary-grid .summary-card { display: flex; flex-direction: column; min-height: 112px; }
+  .overview-summary-grid .summary-card .card-top { min-height: 30px; align-items: flex-start; gap: 6px; }
+  .overview-summary-grid .summary-card .card-label { font-size: 11.5px; line-height: 1.25; }
+  .overview-summary-grid .summary-card .metric-value { margin: auto 0 6px; }
+  .overview-summary-grid .balance-card { grid-column: 1 / -1; min-height: 108px; }
+  .overview-summary-grid .summary-card:last-child { grid-column: 1 / -1; min-height: 96px; }
   .overview-alert-bar { flex-wrap: wrap; font-size: 12px; }
   .overview-alert-cta { margin-left: 26px; }
 }
@@ -2603,10 +2646,139 @@ html.dark, html.dark body { background: #0b1120; color-scheme: dark; }
   .overview-quick-actions { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
   .transaction-toolbar-right { width: 100%; justify-content: space-between; }
   .tx-sort-select { min-width: 138px; flex: 0 1 160px; }
-  .bill-row-actions .small-icon-btn,
-  .bill-row-actions .delete-bill { width: 34px; height: 34px; flex-basis: 34px; }
-  .row-actions button { min-width: 34px; min-height: 34px; }
   .search-clear { width: 28px; height: 28px; }
+
+  /* Balanced 2-row mobile card layout for Bills & subscriptions */
+  .bill-item {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "cal main amount"
+      "cal status actions";
+    align-items: center;
+    gap: 6px 12px;
+    padding: 13px 0;
+  }
+  .bill-calendar {
+    grid-area: cal;
+    width: 40px;
+    height: 44px;
+    align-self: center;
+  }
+  .bill-main {
+    grid-area: main;
+    min-width: 0;
+    gap: 3px;
+    align-self: start;
+  }
+  .bill-main strong {
+    font-size: 13px;
+    line-height: 1.3;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+  .bill-main span {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .bill-main .mobile-bill-status { display: none; }
+  .bill-item-amount {
+    grid-area: amount;
+    min-width: 0;
+    margin: 0;
+    align-self: start;
+    padding-top: 1px;
+    text-align: right;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .bill-status {
+    display: block;
+    grid-area: status;
+    min-width: 0;
+    align-self: center;
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .bill-row-actions {
+    grid-area: actions;
+    align-self: center;
+    justify-self: end;
+    gap: 6px;
+  }
+  .bill-row-actions .small-icon-btn,
+  .bill-row-actions .delete-bill {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface-soft);
+  }
+  .bill-row-actions .bill-action-icon {
+    border-color: #cfe8dc;
+    background: #f2fbf6;
+  }
+  .dark .bill-row-actions .small-icon-btn,
+  .dark .bill-row-actions .delete-bill {
+    border-color: #27354f;
+    background: #182338;
+  }
+  .dark .bill-row-actions .bill-action-icon {
+    border-color: rgba(82, 209, 160, .35);
+    background: rgba(41, 183, 134, .14);
+  }
+}
+
+/* Fix light-mode positive transaction amount color overridden by !important */
+.table-amount.positive { color: #1d875f !important; }
+.dark .table-amount.positive { color: #66dfa9 !important; }
+
+/* Fix mobile Transactions date hidden by earlier nth-child specificity + clean alignment */
+@media (max-width: 600px) {
+  .transactions-table tbody tr {
+    gap: 8px 10px;
+    padding: 13px 14px;
+  }
+  .transactions-table td:nth-child(3) {
+    display: block !important;
+    grid-area: date;
+    align-self: center;
+    padding-left: 41px !important;
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .transactions-table td:nth-child(5) {
+    padding-top: 1px !important;
+    font-variant-numeric: tabular-nums;
+  }
+  .transactions-table td:nth-child(6) {
+    display: block !important;
+    grid-area: actions;
+    justify-self: end;
+    align-self: center;
+  }
+  .table-name-btn { align-items: flex-start; gap: 9px; }
+  .table-name-btn strong { line-height: 1.3; }
+  .table-name-btn span { line-height: 1.35; }
+  .row-actions { gap: 6px; opacity: 1; }
+  .row-actions button {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface-soft);
+  }
+  .dark .row-actions button {
+    border-color: #27354f;
+    background: #182338;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
