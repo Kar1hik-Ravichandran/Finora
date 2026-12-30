@@ -1,4 +1,5 @@
-import type { BackupContents, FinanceData, UserProfile, UserSettings } from "./types";
+import type { BackupContents } from "./types";
+import { isFinanceData, isProfile, isRecord, isSettings, isText } from "./validation";
 
 const FORMAT = "finora-encrypted-backup";
 const VERSION = 1;
@@ -23,66 +24,18 @@ type BackupEnvelope = {
   ciphertext: string;
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+type DecodedEnvelope = {
+  envelope: BackupEnvelope;
+  salt: Uint8Array;
+  iv: Uint8Array;
+  ciphertext: Uint8Array;
+};
 
-function isText(value: unknown): value is string {
-  return typeof value === "string";
-}
-
-function isPositiveAmount(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0;
-}
-
-function isNonNegativeAmount(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0;
-}
-
-function isDate(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
-function isFinanceData(value: unknown): value is FinanceData {
-  if (!isRecord(value) || typeof value.demo !== "boolean") return false;
-  if (!Array.isArray(value.transactions) || !Array.isArray(value.budgets) ||
-      !Array.isArray(value.goals) || !Array.isArray(value.bills)) return false;
-  const transactionsValid = value.transactions.every((item: unknown) =>
-    isRecord(item) && isText(item.id) && isText(item.name) && isText(item.category) &&
-    (item.type === "income" || item.type === "expense") && isPositiveAmount(item.amount) &&
-    isDate(item.date) && isText(item.method) && isText(item.note));
-  const budgetsValid = value.budgets.every((item: unknown) =>
-    isRecord(item) && isText(item.category) && isPositiveAmount(item.limit));
-  const goalsValid = value.goals.every((item: unknown) =>
-    isRecord(item) && isText(item.id) && isText(item.name) && isPositiveAmount(item.target) &&
-    isNonNegativeAmount(item.saved) && isDate(item.due));
-  const billsValid = value.bills.every((item: unknown) =>
-    isRecord(item) && isText(item.id) && isText(item.name) && isText(item.category) &&
-    isPositiveAmount(item.amount) && isDate(item.due) && isText(item.frequency) &&
-    typeof item.paid === "boolean" &&
-    (item.paymentTransactionId === undefined || isText(item.paymentTransactionId)) &&
-    (item.occurrences === undefined || Array.isArray(item.occurrences) && item.occurrences.every((occurrence: unknown) =>
-      isRecord(occurrence) && isDate(occurrence.due) && typeof occurrence.paid === "boolean" &&
-      (occurrence.paymentTransactionId === undefined || isText(occurrence.paymentTransactionId)))));
-  return transactionsValid && budgetsValid && goalsValid && billsValid;
-}
-
-function isProfile(value: unknown): value is UserProfile | null {
-  if (value === null) return true;
-  if (!isRecord(value) || !isText(value.fullName) || !isText(value.email) || !isText(value.phone)) return false;
-  if (value.photoDataUrl === undefined) return true;
-  return isText(value.photoDataUrl) &&
-    value.photoDataUrl.length <= 1_500_000 &&
-    /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value.photoDataUrl);
-}
-
-function isSettings(value: unknown): value is UserSettings {
-  return isRecord(value) &&
-    (value.theme === "light" || value.theme === "dark") &&
-    typeof value.billReminders === "boolean" &&
-    typeof value.budgetAlerts === "boolean";
+export function validateBackupPassphrase(passphrase: string): string | null {
+  if (passphrase.length < 12) return "Use a passphrase with at least 12 characters.";
+  if (passphrase.length > 128) return "Use a passphrase with 128 characters or fewer.";
+  if (/^(.)\1+$/.test(passphrase)) return "Avoid repeating the same character for your backup passphrase.";
+  return null;
 }
 
 function isBackupContents(value: unknown): value is BackupContents {
@@ -113,7 +66,7 @@ function fromBase64(value: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-function validateEnvelope(value: unknown): BackupEnvelope {
+function validateEnvelope(value: unknown): DecodedEnvelope {
   if (!isRecord(value) || value.format !== FORMAT || value.version !== VERSION ||
       value.kdf !== KDF || value.cipher !== CIPHER ||
       typeof value.iterations !== "number" || !Number.isInteger(value.iterations) ||
@@ -129,10 +82,10 @@ function validateEnvelope(value: unknown): BackupEnvelope {
         ciphertext.length > MAX_CIPHERTEXT_BYTES) {
       throw new Error("Invalid encrypted data size.");
     }
+    return { envelope: value as BackupEnvelope, salt, iv, ciphertext };
   } catch {
     throw new Error("This backup file is damaged or has an invalid format.");
   }
-  return value as BackupEnvelope;
 }
 
 async function deriveKey(passphrase: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
@@ -185,15 +138,15 @@ export async function decryptBackup(fileContents: string, passphrase: string): P
   } catch {
     throw new Error("The selected file is not valid JSON.");
   }
-  const envelope = validateEnvelope(parsed);
+  const { envelope, salt, iv, ciphertext } = validateEnvelope(parsed);
   const crypto = cryptoApi();
-  const key = await deriveKey(passphrase, fromBase64(envelope.salt), envelope.iterations);
+  const key = await deriveKey(passphrase, salt, envelope.iterations);
   let plaintext: ArrayBuffer;
   try {
     plaintext = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: fromBase64(envelope.iv), additionalData: encoder.encode(`${FORMAT}:${VERSION}`) },
+      { name: "AES-GCM", iv, additionalData: encoder.encode(`${FORMAT}:${VERSION}`) },
       key,
-      fromBase64(envelope.ciphertext),
+      ciphertext,
     );
   } catch {
     throw new Error("Unable to decrypt this backup. Check the passphrase and make sure the file is unchanged.");

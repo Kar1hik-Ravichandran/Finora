@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authenticateLocalAccount, currentMonthKey, getBillOccurrences, getDaysOverdue, getDaysUntilDue, loadLegacyProfile, localDateKey, registerLocalAccount, updateLocalAccountPin } from "./data";
+import {
+  authenticateLocalAccount, currentMonthKey, getBillOccurrences, getDaysOverdue, getDaysUntilDue,
+  getLocalAccountSecurityQuestion, loadLegacyProfile, localDateKey, registerLocalAccount,
+  resetLocalAccountPinWithSecurityAnswer, SECURITY_QUESTIONS, setInitialSecurityQuestion, updateLocalAccountPin,
+  updateLocalAccountSecurityQuestion,
+} from "./data";
 import type { Bill } from "./types";
 
 const bill: Bill = {
@@ -50,6 +55,59 @@ describe("local account PIN updates", () => {
 
   it("rejects a new PIN that is not exactly four digits", async () => {
     await expect(updateLocalAccountPin("1234", "12a4")).rejects.toThrow("exactly four digits");
+  });
+
+  it("resets a forgotten PIN using a case-insensitive salted security question answer", async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+
+    await registerLocalAccount(
+      "recover@example.com",
+      "1111",
+      { fullName: "Recover User", email: "recover@example.com", phone: "" },
+      false,
+      { question: SECURITY_QUESTIONS[0], answer: "St. Marys School" },
+    );
+
+    expect(getLocalAccountSecurityQuestion("recover@example.com")).toBe(SECURITY_QUESTIONS[0]);
+    expect(values.get("finora-local-accounts")).not.toContain("St. Marys");
+
+    await expect(resetLocalAccountPinWithSecurityAnswer("recover@example.com", "wrong", "2222"))
+      .resolves.toBe("wrong_answer");
+    await expect(resetLocalAccountPinWithSecurityAnswer("missing@example.com", "st. marys school", "2222"))
+      .resolves.toBe("no_account");
+    await expect(resetLocalAccountPinWithSecurityAnswer("recover@example.com", "  st. marys  school  ", "2222"))
+      .resolves.toBe("updated");
+
+    await expect(authenticateLocalAccount("recover@example.com", "1111")).resolves.toBe(false);
+    await expect(authenticateLocalAccount("recover@example.com", "2222")).resolves.toBe(true);
+
+    // Updating the recovery question requires the current PIN
+    await expect(updateLocalAccountSecurityQuestion("9999", SECURITY_QUESTIONS[1], "Chennai")).resolves.toBe(false);
+    await expect(updateLocalAccountSecurityQuestion("2222", SECURITY_QUESTIONS[1], "Chennai")).resolves.toBe(true);
+    expect(getLocalAccountSecurityQuestion("recover@example.com")).toBe(SECURITY_QUESTIONS[1]);
+  });
+
+  it("allows setting an initial security question once after signup, then blocks silent overwrites", async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+
+    await registerLocalAccount("new@example.com", "4321", { fullName: "New User", email: "new@example.com", phone: "" });
+    expect(getLocalAccountSecurityQuestion("new@example.com")).toBeNull();
+
+    await expect(setInitialSecurityQuestion(SECURITY_QUESTIONS[2], "Leo")).resolves.toBe(true);
+    expect(getLocalAccountSecurityQuestion("new@example.com")).toBe(SECURITY_QUESTIONS[2]);
+    // Once configured, initial setup cannot overwrite it without the current PIN
+    await expect(setInitialSecurityQuestion(SECURITY_QUESTIONS[0], "Other")).resolves.toBe(false);
+    expect(getLocalAccountSecurityQuestion("new@example.com")).toBe(SECURITY_QUESTIONS[2]);
   });
 });
 

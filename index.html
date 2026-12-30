@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' mailto:; frame-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:;" />
     <meta name="theme-color" content="#101b33" />
     <meta name="description" content="Finora — a clearer view of your money." />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -28,8 +29,8 @@
       #startup-splash.startup-splash-hidden { opacity: 0; pointer-events: none; }
       html.skip-startup-splash #startup-splash { display: none; }
       html.startup-dark #startup-splash {
-        color: #e6ebf4;
-        background: #111827;
+        color: #eef2f9;
+        background: #0b1120;
       }
       .startup-splash-brand {
         display: grid;
